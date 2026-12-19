@@ -89,7 +89,11 @@ async function fetchActivityPolyline(
   }
 }
 
-export async function fetchIntervalsData(daysBack = 30): Promise<{
+export async function fetchIntervalsRange(
+  oldest: string,
+  newest: string,
+  options?: { maxActivities?: number },
+): Promise<{
   activities: DbFeedItem[];
   wellness: DailyMetric[];
 }> {
@@ -99,13 +103,7 @@ export async function fetchIntervalsData(daysBack = 30): Promise<{
   const athleteId = getEnv('INTERVALS_ATHLETE_ID') || '0';
   const trimMeters = Number(getEnv('GPS_PRIVACY_TRIM_METERS') ?? '200');
   const authHeader = getAuthHeader(apiKey);
-
-  const newestDate = new Date();
-  const oldestDate = new Date(
-    newestDate.getTime() - daysBack * 24 * 60 * 60 * 1000,
-  );
-  const oldest = oldestDate.toISOString().slice(0, 10);
-  const newest = newestDate.toISOString().slice(0, 10);
+  const maxActivities = options?.maxActivities ?? 20;
 
   const [actRes, wellRes] = await Promise.all([
     fetch(
@@ -114,7 +112,7 @@ export async function fetchIntervalsData(daysBack = 30): Promise<{
       )}/activities?oldest=${oldest}&newest=${newest}`,
       {
         headers: { Authorization: authHeader },
-        signal: AbortSignal.timeout(10000),
+        signal: AbortSignal.timeout(15000),
       },
     ),
     fetch(
@@ -123,7 +121,7 @@ export async function fetchIntervalsData(daysBack = 30): Promise<{
       )}/wellness?oldest=${oldest}&newest=${newest}`,
       {
         headers: { Authorization: authHeader },
-        signal: AbortSignal.timeout(10000),
+        signal: AbortSignal.timeout(15000),
       },
     ),
   ]);
@@ -136,10 +134,12 @@ export async function fetchIntervalsData(daysBack = 30): Promise<{
   const activities: DbFeedItem[] = [];
 
   // Filter out placeholder activities withheld by Strava API terms
-  const validActivities = rawActivities
+  const filtered = rawActivities
     .filter((a) => Boolean(a.id) && Boolean(a.start_date || a.start_date_local))
-    .filter((a) => a.source !== 'STRAVA' || Boolean(a.name || a.distance))
-    .slice(0, 20);
+    .filter((a) => a.source !== 'STRAVA' || Boolean(a.name || a.distance));
+
+  const validActivities =
+    maxActivities > 0 ? filtered.slice(0, maxActivities) : filtered;
 
   for (const act of validActivities) {
     const polyline =
@@ -211,4 +211,18 @@ export async function fetchIntervalsData(daysBack = 30): Promise<{
   }
 
   return { activities, wellness };
+}
+
+export async function fetchIntervalsData(daysBack = 30): Promise<{
+  activities: DbFeedItem[];
+  wellness: DailyMetric[];
+}> {
+  const newestDate = new Date();
+  const oldestDate = new Date(
+    newestDate.getTime() - daysBack * 24 * 60 * 60 * 1000,
+  );
+  const oldest = oldestDate.toISOString().slice(0, 10);
+  const newest = newestDate.toISOString().slice(0, 10);
+
+  return fetchIntervalsRange(oldest, newest, { maxActivities: 20 });
 }

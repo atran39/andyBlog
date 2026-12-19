@@ -166,30 +166,24 @@ export async function fetchNowPlaying(): Promise<NowPlayingData> {
 }
 
 /**
- * Fetches recent listens from ListenBrainz (no API key needed) and groups them
- * into clean per-album or per-artist Music Block posts per calendar day.
+ * Groups an array of raw ListenBrainz listens into per-album / per-artist
+ * Music Block DbFeedItems. Used by both regular sync and all-time backfill.
  */
-export async function fetchListenBrainzMusicBlocks(): Promise<DbFeedItem[]> {
-  const username = getEnv('LISTENBRAINZ_USERNAME')?.trim();
-  if (!username) return [];
-
-  const minTracks = Math.max(1, Number(getEnv('LISTENBRAINZ_MIN_TRACKS') ?? '2'));
+export async function groupListenBrainzListensToBlocks(
+  rawListens: ListenBrainzListen[],
+  username: string,
+  options?: {
+    minTracks?: number;
+    maxBlocks?: number;
+    maxItunesLookups?: number;
+  },
+): Promise<DbFeedItem[]> {
+  const minTracks = options?.minTracks ?? 2;
+  const maxBlocks = options?.maxBlocks ?? 20;
+  const maxItunesLookups = options?.maxItunesLookups ?? 20;
   const encodedUser = encodeURIComponent(username);
 
-  const res = await fetch(
-    `https://api.listenbrainz.org/1/user/${encodedUser}/listens?count=100`,
-    {
-      headers: { 'User-Agent': 'andyBlog/1.0 (+personal-feed)' },
-      signal: AbortSignal.timeout(15000),
-    },
-  );
-
-  if (!res.ok) {
-    throw new Error(`ListenBrainz listens error: HTTP ${res.status}`);
-  }
-
-  const data = (await res.json()) as ListenBrainzResponse;
-  const listens = (data.payload?.listens ?? []).filter(
+  const listens = rawListens.filter(
     (l) => Boolean(l.listened_at) && Boolean(l.track_metadata?.track_name),
   );
 
@@ -297,22 +291,38 @@ export async function fetchListenBrainzMusicBlocks(): Promise<DbFeedItem[]> {
       Math.max(...b.listens.map((s) => s.uts)) -
       Math.max(...a.listens.map((s) => s.uts)),
   );
-  const recentBlocks = blocks.slice(0, 20);
+  const recentBlocks = maxBlocks > 0 ? blocks.slice(0, maxBlocks) : blocks;
 
   const profileUrl = `https://listenbrainz.org/user/${encodedUser}/`;
   const items: DbFeedItem[] = [];
+  const itunesCache = new Map<
+    string,
+    { artworkUrl: string | null; appleMusicUrl: string | null }
+  >();
+  let itunesCalls = 0;
 
   for (const block of recentBlocks) {
     const sorted = [...block.listens].sort((a, b) => a.uts - b.uts);
     const latestUts = sorted[sorted.length - 1].uts;
     let imageUrl = sorted.find((s) => s.fallbackArt)?.fallbackArt ?? null;
+    let appleMusicUrl: string | null = null;
 
-    const itunes = await lookupAppleMusicMetadata(
-      block.artist,
-      block.albumForLookup,
-      block.groupType === 'album' ? 'album' : 'song',
-    );
-    if (itunes.artworkUrl) imageUrl = itunes.artworkUrl;
+    const cacheKey = `${block.artist.toLowerCase()}::${block.albumForLookup.toLowerCase()}`;
+    const cached = itunesCache.get(cacheKey);
+    if (cached) {
+      if (cached.artworkUrl) imageUrl = cached.artworkUrl;
+      appleMusicUrl = cached.appleMusicUrl;
+    } else if (itunesCalls < maxItunesLookups) {
+      itunesCalls++;
+      const itunes = await lookupAppleMusicMetadata(
+        block.artist,
+        block.albumForLookup,
+        block.groupType === 'album' ? 'album' : 'song',
+      );
+      itunesCache.set(cacheKey, itunes);
+      if (itunes.artworkUrl) imageUrl = itunes.artworkUrl;
+      appleMusicUrl = itunes.appleMusicUrl;
+    }
 
     const seenTracks = new Set<string>();
     const uniqueTracks: MusicBlockTrack[] = [];
@@ -336,17 +346,79 @@ export async function fetchListenBrainzMusicBlocks(): Promise<DbFeedItem[]> {
       subtitle: block.subtitle,
       rating: null,
       occurred_at: new Date(latestUts * 1000).toISOString(),
-      url: itunes.appleMusicUrl ?? profileUrl,
+      url: appleMusicUrl ?? profileUrl,
       image_url: imageUrl,
       notes: null,
       metadata: {
         groupType: block.groupType,
         playCount: block.listens.length,
         tracks: uniqueTracks.slice(0, 12),
-        appleMusicUrl: itunes.appleMusicUrl ?? undefined,
+        appleMusicUrl: appleMusicUrl ?? undefined,
       },
     });
   }
 
   return items;
+}
+
+/**
+ * Fetches recent listens from ListenBrainz (no API key needed) and groups them
+ * into clean per-album or per-artist Music Block posts per calendar day.
+ */
+export async function fetchListenBrainzMusicBlocks(): Promise<DbFeedItem[]> {
+  const username = getEnv('LISTENBRAINZ_USERNAME')?.trim();
+  if (!username) return [];
+
+  const minTracks = Math.max(
+    1,
+    Number(getEnv('LISTENBRAINZ_MIN_TRACKS') ?? '2'),
+  );
+  const encodedUser = encodeURIComponent(username);
+
+  const res = await fetch(
+    `https://api.listenbrainz.org/1/user/${encodedUser}/listens?count=100`,
+    {
+      headers: { 'User-Agent': 'andyBlog/1.0 (+personal-feed)' },
+      signal: AbortSignal.timeout(15000),
+    },
+  );
+
+  if (!res.ok) {
+    throw new Error(`ListenBrainz listens error: HTTP ${res.status}`);
+  }
+
+  const data = (await res.json()) as ListenBrainzResponse;
+  return groupListenBrainzListensToBlocks(
+    data.payload?.listens ?? [],
+    username,
+    { minTracks, maxBlocks: 20, maxItunesLookups: 20 },
+  );
+}
+
+/**
+ * Fetches a page of listens older than `maxTs` for all-time backfill.
+ */
+export async function fetchListenBrainzPage(
+  username: string,
+  maxTs?: number,
+  count = 100,
+): Promise<ListenBrainzListen[]> {
+  const encodedUser = encodeURIComponent(username);
+  const params = new URLSearchParams({ count: String(count) });
+  if (maxTs) params.set('max_ts', String(maxTs));
+
+  const res = await fetch(
+    `https://api.listenbrainz.org/1/user/${encodedUser}/listens?${params.toString()}`,
+    {
+      headers: { 'User-Agent': 'andyBlog/1.0 (+personal-feed)' },
+      signal: AbortSignal.timeout(15000),
+    },
+  );
+
+  if (!res.ok) {
+    throw new Error(`ListenBrainz page error: HTTP ${res.status}`);
+  }
+
+  const data = (await res.json()) as ListenBrainzResponse;
+  return data.payload?.listens ?? [];
 }

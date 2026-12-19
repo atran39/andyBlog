@@ -5,13 +5,14 @@ function getEnv(key: string): string | undefined {
 }
 
 const HARDCOVER_QUERY = `
-  query GetRecentBooks {
+  query GetRecentBooks($limit: Int!, $offset: Int!) {
     me {
       username
       user_books(
         where: { status_id: { _in: [2, 3] } }
         order_by: { updated_at: desc }
-        limit: 40
+        limit: $limit
+        offset: $offset
       ) {
         id
         status_id
@@ -86,9 +87,15 @@ function toIsoDate(raw?: string | null): string | null {
  * Fetches Currently Reading (status_id = 2) and Finished (status_id = 3) books
  * from Hardcover's free public GraphQL API.
  */
-export async function fetchHardcoverBooks(): Promise<DbFeedItem[]> {
+export async function fetchHardcoverBooks(options?: {
+  limit?: number;
+  offset?: number;
+}): Promise<DbFeedItem[]> {
   const rawToken = getEnv('HARDCOVER_API_TOKEN')?.trim();
   if (!rawToken) return [];
+
+  const limit = options?.limit ?? 40;
+  const offset = options?.offset ?? 0;
 
   // Hardcover's UI copy button sometimes includes the "Bearer " prefix already
   const authHeader = /^bearer\s+/i.test(rawToken)
@@ -102,8 +109,11 @@ export async function fetchHardcoverBooks(): Promise<DbFeedItem[]> {
       Authorization: authHeader,
       'User-Agent': 'andyBlog/1.0 (+personal-feed)',
     },
-    body: JSON.stringify({ query: HARDCOVER_QUERY }),
-    signal: AbortSignal.timeout(12000),
+    body: JSON.stringify({
+      query: HARDCOVER_QUERY,
+      variables: { limit, offset },
+    }),
+    signal: AbortSignal.timeout(15000),
   });
 
   if (!res.ok) {

@@ -55,23 +55,31 @@ function buildBskyWebUrl(uri: string, handle: string): string {
 /**
  * Fetches recent original posts from Bluesky's free, unauthenticated Public AppView API.
  */
-export async function fetchBlueskyItems(limit = 20): Promise<DbFeedItem[]> {
+export async function fetchBlueskyPage(
+  limit = 20,
+  cursor?: string,
+): Promise<{ items: DbFeedItem[]; cursor?: string }> {
   let handle = getEnv('BLUESKY_HANDLE')?.replace(/^@/, '').trim();
-  if (!handle) return [];
+  if (!handle) return { items: [] };
   if (!handle.includes('.') && !handle.startsWith('did:')) {
     handle = `${handle}.bsky.social`;
   }
 
-  const url = `https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed?actor=${encodeURIComponent(
-    handle,
-  )}&filter=posts_no_replies&limit=${limit}`;
+  const params = new URLSearchParams({
+    actor: handle,
+    filter: 'posts_no_replies',
+    limit: String(limit),
+  });
+  if (cursor) params.set('cursor', cursor);
 
-  const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+  const url = `https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed?${params.toString()}`;
+
+  const res = await fetch(url, { signal: AbortSignal.timeout(12000) });
   if (!res.ok) {
     throw new Error(`Bluesky API error: HTTP ${res.status}`);
   }
 
-  const data = (await res.json()) as { feed?: BskyFeedEntry[] };
+  const data = (await res.json()) as { feed?: BskyFeedEntry[]; cursor?: string };
   const items: DbFeedItem[] = [];
 
   for (const entry of data.feed ?? []) {
@@ -128,5 +136,10 @@ export async function fetchBlueskyItems(limit = 20): Promise<DbFeedItem[]> {
     });
   }
 
+  return { items, cursor: data.cursor };
+}
+
+export async function fetchBlueskyItems(limit = 20): Promise<DbFeedItem[]> {
+  const { items } = await fetchBlueskyPage(limit);
   return items;
 }

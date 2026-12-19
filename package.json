@@ -8,6 +8,7 @@
     "build": "astro build",
     "preview": "astro preview",
     "check": "astro check",
+    "backfill": "node --env-file=.env scripts/backfill.mjs",
     "astro": "astro"
   },
   "dependencies": {
