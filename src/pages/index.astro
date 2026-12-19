@@ -31,9 +31,18 @@ const activeCategory: FeedCategory | 'all' = validCategories.has(
 
 const rawSort = Astro.url.searchParams.get('sort') ?? 'recent';
 const activeSort: 'recent' | 'top' =
-  rawSort === 'top' && (activeCategory === 'food' || activeCategory === 'movies' || activeCategory === 'books')
+  rawSort === 'top' &&
+  (activeCategory === 'food' ||
+    activeCategory === 'movies' ||
+    activeCategory === 'books')
     ? 'top'
     : 'recent';
+
+const rawYear = Number(Astro.url.searchParams.get('year') ?? '');
+const activeYear =
+  Number.isInteger(rawYear) && rawYear >= 1990 && rawYear <= 2100
+    ? rawYear
+    : null;
 
 const rawLimit = Number(Astro.url.searchParams.get('limit') ?? '20');
 const limit = Number.isFinite(rawLimit)
@@ -43,6 +52,7 @@ const limit = Number.isFinite(rawLimit)
 const feed = await getUnifiedFeed({
   category: activeCategory,
   sort: activeSort,
+  year: activeYear,
   limit,
 });
 const hasMore = feed.hasMore;
@@ -50,12 +60,25 @@ const nextLimit = Math.min(limit + 20, 100);
 const nextParams = new URLSearchParams();
 if (activeCategory !== 'all') nextParams.set('category', activeCategory);
 if (activeSort === 'top') nextParams.set('sort', 'top');
+if (activeYear) nextParams.set('year', String(activeYear));
 nextParams.set('limit', String(nextLimit));
 const nextHref = `/?${nextParams.toString()}`;
+
 const showSortToggle =
   activeCategory === 'food' ||
   activeCategory === 'movies' ||
   activeCategory === 'books';
+
+const sortRecentParams = new URLSearchParams({ category: activeCategory });
+if (activeYear) sortRecentParams.set('year', String(activeYear));
+const sortTopParams = new URLSearchParams({
+  category: activeCategory,
+  sort: 'top',
+});
+if (activeYear) sortTopParams.set('year', String(activeYear));
+
+const showYearDividers = activeSort === 'recent' && activeYear === null;
+let prevRenderedYear: number | null = null;
 ---
 
 <BaseLayout>
@@ -69,7 +92,31 @@ const showSortToggle =
     </div>
   )}
 
-  <FilterBar activeCategory={activeCategory} counts={feed.categoryCounts} />
+  <FilterBar
+    activeCategory={activeCategory}
+    activeYear={activeYear}
+    availableYears={feed.availableYears}
+    counts={feed.categoryCounts}
+  />
+
+  {activeYear && (
+    <div class="mb-4 flex items-center justify-between rounded-xl border border-hairline bg-surface px-3.5 py-2 text-xs">
+      <div class="flex items-center gap-2">
+        <span class="font-display text-xs uppercase tracking-[0.08em] text-accent">
+          {activeYear}
+        </span>
+        <span class="text-muted">
+          Showing {feed.totalCount} {feed.totalCount === 1 ? 'entry' : 'entries'} from {activeYear}
+        </span>
+      </div>
+      <a
+        href={activeCategory === 'all' ? '/' : `/?category=${activeCategory}`}
+        class="font-mono text-[11px] text-muted hover:text-accent transition-colors"
+      >
+        Clear year ×
+      </a>
+    </div>
+  )}
 
   {showSortToggle && (
     <div class="mb-4 flex items-center justify-between text-xs text-muted">
@@ -82,7 +129,7 @@ const showSortToggle =
       </span>
       <div class="inline-flex rounded-full border border-hairline bg-surface p-0.5">
         <a
-          href={`/?category=${activeCategory}`}
+          href={`/?${sortRecentParams.toString()}`}
           class:list={[
             'rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors',
             activeSort === 'recent'
@@ -93,7 +140,7 @@ const showSortToggle =
           Recent
         </a>
         <a
-          href={`/?category=${activeCategory}&sort=top`}
+          href={`/?${sortTopParams.toString()}`}
           class:list={[
             'rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors',
             activeSort === 'top'
@@ -111,7 +158,9 @@ const showSortToggle =
     <div class="rounded-2xl border border-hairline bg-surface p-10 text-center">
       <p class="font-heading text-lg font-semibold text-ink">Nothing here yet.</p>
       <p class="mt-1 text-sm text-muted">
-        Entries in this category will appear automatically after your next sync.
+        {activeYear
+          ? `No entries found for ${activeYear} in this category.`
+          : 'Entries in this category will appear automatically after your next sync.'}
       </p>
       <a
         href="/"
@@ -122,9 +171,36 @@ const showSortToggle =
     </div>
   ) : (
     <div id="feed-list" class="space-y-4">
-      {feed.items.map((item) => (
-        <FeedCard item={item} />
-      ))}
+      {feed.items.map((item) => {
+        const itemYear = new Date(item.occurredAt).getUTCFullYear();
+        const renderDivider =
+          showYearDividers &&
+          prevRenderedYear !== null &&
+          itemYear !== prevRenderedYear;
+        prevRenderedYear = itemYear;
+
+        return (
+          <>
+            {renderDivider && (
+              <div class="flex items-center gap-3 py-2" aria-label={`Year ${itemYear}`}>
+                <span class="h-px flex-1 bg-hairline"></span>
+                <a
+                  href={
+                    activeCategory === 'all'
+                      ? `/?year=${itemYear}`
+                      : `/?category=${activeCategory}&year=${itemYear}`
+                  }
+                  class="font-display text-xs uppercase tracking-[0.12em] text-muted hover:text-accent transition-colors"
+                >
+                  {itemYear}
+                </a>
+                <span class="h-px flex-1 bg-hairline"></span>
+              </div>
+            )}
+            <FeedCard item={item} />
+          </>
+        );
+      })}
     </div>
   )}
 
@@ -135,17 +211,30 @@ const showSortToggle =
         href={nextHref}
         data-category={activeCategory}
         data-sort={activeSort}
+        data-year={activeYear ?? ''}
         data-offset={feed.nextOffset}
         data-page-size="20"
-        class="inline-flex items-center gap-2 rounded-full border border-hairline bg-surface px-5 py-2 text-xs font-medium text-ink hover:border-zinc-400 transition-colors shadow-2xs cursor-pointer"
+        class="inline-flex items-center gap-2 rounded-full border border-hairline bg-surface px-5 py-2 text-xs font-medium text-ink hover:border-accent hover:text-accent transition-colors shadow-2xs cursor-pointer"
       >
         Load older entries
       </a>
     </div>
   )}
+
+  <!-- Floating Back to Top button -->
+  <button
+    id="back-to-top-btn"
+    type="button"
+    aria-label="Back to top"
+    class="fixed bottom-5 right-5 z-30 inline-flex items-center gap-1.5 rounded-full border border-ink/15 bg-ink px-3.5 py-2 font-mono text-xs font-medium text-white shadow-md hover:bg-accent hover:border-accent transition-all duration-200 opacity-0 pointer-events-none translate-y-2 cursor-pointer"
+  >
+    <span aria-hidden="true">↑</span>
+    <span>Top</span>
+  </button>
 </BaseLayout>
 
 <script>
+  // In-place Load More pagination
   const btn = document.getElementById('load-more-btn') as HTMLAnchorElement | null;
   const wrap = document.getElementById('load-more-wrap');
   const feedList = document.getElementById('feed-list');
@@ -160,8 +249,9 @@ const showSortToggle =
 
     const category = btn.dataset.category || 'all';
     const sort = btn.dataset.sort || 'recent';
-    const offset = Number(btn.dataset.offset || '25');
-    const pageSize = Number(btn.dataset.pageSize || '25');
+    const year = btn.dataset.year || '';
+    const offset = Number(btn.dataset.offset || '20');
+    const pageSize = Number(btn.dataset.pageSize || '20');
 
     try {
       const params = new URLSearchParams({
@@ -170,6 +260,7 @@ const showSortToggle =
         offset: String(offset),
         limit: String(pageSize),
       });
+      if (year) params.set('year', year);
 
       const res = await fetch(`/partials/feed?${params.toString()}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -179,7 +270,6 @@ const showSortToggle =
       template.innerHTML = html.trim();
       feedList.appendChild(template.content);
 
-      // Hydrate overhead satellite maps & album carousels on newly appended cards
       const win = window as unknown as Record<string, unknown>;
       if (typeof win.__initWorkoutMaps === 'function') {
         (win.__initWorkoutMaps as () => void)();
@@ -204,5 +294,24 @@ const showSortToggle =
     } finally {
       btn.dataset.loading = 'false';
     }
+  });
+
+  // Floating Back to Top button
+  const topBtn = document.getElementById('back-to-top-btn');
+  function updateTopBtn() {
+    if (!topBtn) return;
+    const show = window.scrollY > 420;
+    topBtn.classList.toggle('opacity-0', !show);
+    topBtn.classList.toggle('pointer-events-none', !show);
+    topBtn.classList.toggle('translate-y-2', !show);
+    topBtn.classList.toggle('opacity-100', show);
+    topBtn.classList.toggle('translate-y-0', show);
+  }
+
+  window.addEventListener('scroll', updateTopBtn, { passive: true });
+  updateTopBtn();
+
+  topBtn?.addEventListener('click', () => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   });
 </script>

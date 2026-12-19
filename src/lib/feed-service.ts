@@ -32,11 +32,6 @@ function mapDbRowToUnified(row: DbFeedItem): UnifiedFeedItem {
   };
 }
 
-/**
- * Collapses consecutive `music` items in the unified `All` stream into a single
- * expandable Listening Session card so music never floods out workouts, films,
- * books, writing, or social posts.
- */
 function collapseConsecutiveMusic(items: UnifiedFeedItem[]): UnifiedFeedItem[] {
   const result: UnifiedFeedItem[] = [];
   let buffer: UnifiedFeedItem[] = [];
@@ -111,6 +106,7 @@ export interface UnifiedFeedResult {
   nextOffset: number;
   hasMore: boolean;
   remainingCount: number;
+  availableYears: number[];
   categoryCounts: Record<FeedCategory | 'all', number>;
   latestMetric: DailyMetric | null;
   usingMockData: boolean;
@@ -128,20 +124,42 @@ const DB_CATEGORIES: Exclude<FeedCategory, 'writing'>[] = [
 const SELECT_COLUMNS =
   'id, source, external_id, category, title, subtitle, rating, occurred_at, url, image_url, notes, metadata';
 
+function buildYearRange(year: number | null): { startIso?: string; endIso?: string } {
+  if (!year) return {};
+  return {
+    startIso: `${year}-01-01T00:00:00.000Z`,
+    endIso: `${year + 1}-01-01T00:00:00.000Z`,
+  };
+}
+
+function buildYearList(minYear: number, maxYear: number): number[] {
+  if (!Number.isFinite(minYear) || !Number.isFinite(maxYear) || maxYear < minYear) {
+    return [];
+  }
+  const years: number[] = [];
+  for (let y = maxYear; y >= minYear; y--) {
+    years.push(y);
+  }
+  return years;
+}
+
 export async function getUnifiedFeed(options?: {
   category?: FeedCategory | 'all';
   sort?: 'recent' | 'top';
+  year?: number | null;
   offset?: number;
   limit?: number;
 }): Promise<UnifiedFeedResult> {
   const activeCategory = options?.category ?? 'all';
   const sort = options?.sort ?? 'recent';
+  const activeYear = options?.year ?? null;
   const offset = Math.max(0, options?.offset ?? 0);
   const limit = options?.limit ?? 20;
+  const { startIso, endIso } = buildYearRange(activeYear);
 
   // 1. Load local MDX blog posts from Astro Content Collections
   const posts = await getCollection('blog', ({ data }) => !data.draft);
-  const blogItems: UnifiedFeedItem[] = posts
+  const allBlogItems: UnifiedFeedItem[] = posts
     .map((post) => ({
       id: `blog-${post.id}`,
       source: 'blog' as const,
@@ -163,49 +181,95 @@ export async function getUnifiedFeed(options?: {
         new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime(),
     );
 
+  const blogItems = activeYear
+    ? allBlogItems.filter(
+        (b) => new Date(b.occurredAt).getUTCFullYear() === activeYear,
+      )
+    : allBlogItems;
+
   const supabase = getSupabasePublicClient();
 
-  // 2. Query Supabase with true DB-side pagination & exact indexed category counts
+  // 2. Query Supabase with indexed year filtering, DB-side pagination & exact counts
   if (supabase) {
     try {
-      const [metricRes, ...countResults] = await Promise.all([
-        supabase
-          .from('daily_metrics')
-          .select(
-            'date, sleep_secs, resting_hr, hrv, ctl, atl, readiness, metadata',
-          )
-          .order('date', { ascending: false })
-          .limit(1)
-          .maybeSingle<DailyMetric>(),
-        ...DB_CATEGORIES.map((cat) =>
-          supabase
-            .from('feed_items')
-            .select('id', { count: 'exact', head: true })
-            .eq('category', cat),
-        ),
-      ]);
-
-      const categoryCounts: Record<FeedCategory | 'all', number> = {
-        all: blogItems.length,
-        writing: blogItems.length,
-        fitness: 0,
-        movies: 0,
-        music: 0,
-        social: 0,
-        food: 0,
-        books: 0,
+      const makeCountQuery = (cat: Exclude<FeedCategory, 'writing'>) => {
+        let q = supabase
+          .from('feed_items')
+          .select('id', { count: 'exact', head: true })
+          .eq('category', cat);
+        if (startIso && endIso) {
+          q = q.gte('occurred_at', startIso).lt('occurred_at', endIso);
+        }
+        return q;
       };
 
-      let dbTotal = 0;
-      DB_CATEGORIES.forEach((cat, idx) => {
-        const cnt = countResults[idx]?.count ?? 0;
-        categoryCounts[cat] = cnt;
-        dbTotal += cnt;
-      });
-      categoryCounts.all = blogItems.length + dbTotal;
+      const [metricRes, earliestRes, latestRes, totalAllRes, ...countResults] =
+        await Promise.all([
+          supabase
+            .from('daily_metrics')
+            .select(
+              'date, sleep_secs, resting_hr, hrv, ctl, atl, readiness, metadata',
+            )
+            .order('date', { ascending: false })
+            .limit(1)
+            .maybeSingle<DailyMetric>(),
+          supabase
+            .from('feed_items')
+            .select('occurred_at')
+            .order('occurred_at', { ascending: true })
+            .limit(1)
+            .maybeSingle<{ occurred_at: string }>(),
+          supabase
+            .from('feed_items')
+            .select('occurred_at')
+            .order('occurred_at', { ascending: false })
+            .limit(1)
+            .maybeSingle<{ occurred_at: string }>(),
+          supabase
+            .from('feed_items')
+            .select('id', { count: 'exact', head: true }),
+          ...DB_CATEGORIES.map(makeCountQuery),
+        ]);
 
-      if (dbTotal > 0) {
+      const anyDbRows = (totalAllRes.count ?? 0) > 0;
+
+      if (anyDbRows) {
         const latestMetric = metricRes.data ?? null;
+
+        // Compute available years across DB + local MDX posts
+        const yearCandidates: number[] = [];
+        if (earliestRes.data?.occurred_at) {
+          yearCandidates.push(new Date(earliestRes.data.occurred_at).getUTCFullYear());
+        }
+        if (latestRes.data?.occurred_at) {
+          yearCandidates.push(new Date(latestRes.data.occurred_at).getUTCFullYear());
+        }
+        for (const b of allBlogItems) {
+          yearCandidates.push(new Date(b.occurredAt).getUTCFullYear());
+        }
+        const availableYears =
+          yearCandidates.length > 0
+            ? buildYearList(Math.min(...yearCandidates), Math.max(...yearCandidates))
+            : [];
+
+        const categoryCounts: Record<FeedCategory | 'all', number> = {
+          all: blogItems.length,
+          writing: blogItems.length,
+          fitness: 0,
+          movies: 0,
+          music: 0,
+          social: 0,
+          food: 0,
+          books: 0,
+        };
+
+        let dbYearTotal = 0;
+        DB_CATEGORIES.forEach((cat, idx) => {
+          const cnt = countResults[idx]?.count ?? 0;
+          categoryCounts[cat] = cnt;
+          dbYearTotal += cnt;
+        });
+        categoryCounts.all = blogItems.length + dbYearTotal;
 
         if (activeCategory === 'writing') {
           const slice = blogItems.slice(offset, offset + limit);
@@ -217,6 +281,7 @@ export async function getUnifiedFeed(options?: {
             nextOffset,
             hasMore: remaining > 0,
             remainingCount: remaining,
+            availableYears,
             categoryCounts,
             latestMetric,
             usingMockData: false,
@@ -228,6 +293,10 @@ export async function getUnifiedFeed(options?: {
             .from('feed_items')
             .select(SELECT_COLUMNS)
             .eq('category', activeCategory);
+
+          if (startIso && endIso) {
+            query = query.gte('occurred_at', startIso).lt('occurred_at', endIso);
+          }
 
           if (sort === 'top') {
             query = query
@@ -253,29 +322,36 @@ export async function getUnifiedFeed(options?: {
               nextOffset,
               hasMore: remaining > 0,
               remainingCount: remaining,
+              availableYears,
               categoryCounts,
               latestMetric,
               usingMockData: false,
             };
           }
         } else {
-          // Unified 'All' stream: fetch raw rows in chunks so collapsing consecutive
-          // music blocks still yields a full, rich page of ~`limit` visual cards.
-          // `offset` represents the visual card offset in the collapsed stream.
+          // Unified 'All' stream with consecutive music session collapsing
           const rawRows: UnifiedFeedItem[] = [];
           const chunkSize = 150;
           let dbCursor = 0;
           let collapsed: UnifiedFeedItem[] = [];
           let exhausted = false;
 
-          // Fetch chunks until we have enough collapsed visual cards (plus 1 lookahead)
-          // or exhaust the database (cap at 10 chunks = 1,500 rows per request).
           for (let iter = 0; iter < 10; iter++) {
-            const { data: chunk, error } = await supabase
+            let chunkQuery = supabase
               .from('feed_items')
               .select(SELECT_COLUMNS)
-              .order('occurred_at', { ascending: false })
-              .range(dbCursor, dbCursor + chunkSize - 1);
+              .order('occurred_at', { ascending: false });
+
+            if (startIso && endIso) {
+              chunkQuery = chunkQuery
+                .gte('occurred_at', startIso)
+                .lt('occurred_at', endIso);
+            }
+
+            const { data: chunk, error } = await chunkQuery.range(
+              dbCursor,
+              dbCursor + chunkSize - 1,
+            );
 
             if (error || !chunk) break;
             rawRows.push(...(chunk as DbFeedItem[]).map(mapDbRowToUnified));
@@ -284,7 +360,6 @@ export async function getUnifiedFeed(options?: {
               exhausted = true;
             }
 
-            // Merge local MDX blog posts chronologically up to the oldest fetched DB row
             const oldestFetchedMs =
               rawRows.length > 0
                 ? new Date(rawRows[rawRows.length - 1].occurredAt).getTime()
@@ -302,7 +377,6 @@ export async function getUnifiedFeed(options?: {
             );
             collapsed = collapseConsecutiveMusic(mergedRaw);
 
-            // Stop once we have `offset + limit + 2` cards (ensures trailing music session is complete!)
             if (exhausted || collapsed.length >= offset + limit + 2) {
               break;
             }
@@ -313,7 +387,7 @@ export async function getUnifiedFeed(options?: {
           const hasMore = !exhausted || nextOffset < collapsed.length;
           const remainingCount = exhausted
             ? Math.max(0, collapsed.length - nextOffset)
-            : Math.max(1, dbTotal - dbCursor);
+            : Math.max(1, dbYearTotal - dbCursor);
 
           return {
             items: pageItems,
@@ -321,6 +395,7 @@ export async function getUnifiedFeed(options?: {
             nextOffset,
             hasMore,
             remainingCount,
+            availableYears,
             categoryCounts,
             latestMetric,
             usingMockData: false,
@@ -333,7 +408,18 @@ export async function getUnifiedFeed(options?: {
   }
 
   // 3. Graceful preview fallback when Supabase is unconfigured or empty
-  const merged = [...blogItems, ...MOCK_FEED_ITEMS].sort(
+  const allMerged = [...allBlogItems, ...MOCK_FEED_ITEMS];
+  const mockYears = [
+    ...new Set(allMerged.map((i) => new Date(i.occurredAt).getUTCFullYear())),
+  ].sort((a, b) => b - a);
+
+  const merged = (
+    activeYear
+      ? allMerged.filter(
+          (i) => new Date(i.occurredAt).getUTCFullYear() === activeYear,
+        )
+      : allMerged
+  ).sort(
     (a, b) =>
       new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime(),
   );
@@ -379,6 +465,7 @@ export async function getUnifiedFeed(options?: {
     nextOffset,
     hasMore: remainingCount > 0,
     remainingCount,
+    availableYears: mockYears,
     categoryCounts,
     latestMetric: MOCK_DAILY_METRIC,
     usingMockData: true,
