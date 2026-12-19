@@ -373,6 +373,9 @@ let prevRenderedYear: number | null = null;
       const nextUrl = urlParams.toString() ? `/?${urlParams.toString()}` : '/';
       window.history.replaceState({}, '', nextUrl);
 
+      // Prevent programmatic jump smooth-scroll from triggering upward infinite load
+      suppressUpwardUntil = Date.now() + 900;
+
       // Scroll smoothly to top of page (when returning to latest) or feed stream
       if (!token) {
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -399,17 +402,33 @@ let prevRenderedYear: number | null = null;
   });
 
   // Bi-directional: "↑ Load newer entries" (prepends above while preserving scroll position!)
-  loadNewerBtn?.addEventListener('click', async () => {
-    if (!feedList || loadNewerBtn.dataset.loading === 'true') return;
+  let lastUpwardLoadAt = 0;
+  let suppressUpwardUntil = 0;
+
+  async function loadNewerEntries(ignoreCooldown = false) {
+    if (
+      !feedList ||
+      !loadNewerBtn ||
+      loadNewerBtn.classList.contains('hidden') ||
+      loadNewerBtn.dataset.loading === 'true'
+    ) {
+      return;
+    }
     const newestIso = loadNewerBtn.dataset.newestIso;
     if (!newestIso) return;
 
+    const now = Date.now();
+    if (!ignoreCooldown && (now < suppressUpwardUntil || now - lastUpwardLoadAt < 450)) {
+      return;
+    }
+    lastUpwardLoadAt = now;
+
     loadNewerBtn.dataset.loading = 'true';
     const prevText = loadNewerBtn.textContent || '↑ Load newer entries';
-    loadNewerBtn.textContent = 'Loading...';
+    loadNewerBtn.textContent = 'Loading newer...';
 
     const category = feedList.dataset.category || 'all';
-    const anchorEl = feedList.firstElementChild as HTMLElement | null;
+    const anchorEl = feedList.querySelector<HTMLElement>(':scope > article');
     const anchorTopBefore = anchorEl ? anchorEl.getBoundingClientRect().top : 0;
 
     try {
@@ -426,11 +445,15 @@ let prevRenderedYear: number | null = null;
         const template = document.createElement('template');
         template.innerHTML = html.trim();
         feedList.prepend(template.content);
+        ensureYearDividers();
 
         // Preserve exact visual scroll position on the previously topmost card
         if (anchorEl) {
           const delta = anchorEl.getBoundingClientRect().top - anchorTopBefore;
-          window.scrollBy({ top: delta, behavior: 'instant' });
+          if (delta !== 0) {
+            window.scrollBy({ top: delta, behavior: 'instant' });
+            prevScrollY = window.scrollY;
+          }
         }
       }
 
@@ -442,6 +465,12 @@ let prevRenderedYear: number | null = null;
         loadNewerBtn.classList.add('hidden');
         jumpBanner?.classList.add('hidden');
         jumpBanner?.classList.remove('flex', 'flex-wrap');
+        if (loadMoreBtn) loadMoreBtn.dataset.at = '';
+        const urlParams = new URLSearchParams();
+        if (category !== 'all') urlParams.set('category', category);
+        const nextUrl = urlParams.toString() ? `/?${urlParams.toString()}` : '/';
+        window.history.replaceState({}, '', nextUrl);
+        updateTopBtn();
       } else {
         loadNewerBtn.textContent = prevText;
       }
@@ -451,8 +480,53 @@ let prevRenderedYear: number | null = null;
       loadNewerBtn.textContent = prevText;
     } finally {
       loadNewerBtn.dataset.loading = 'false';
+      lastUpwardLoadAt = Date.now();
     }
+  }
+
+  loadNewerBtn?.addEventListener('click', () => {
+    loadNewerEntries(true);
   });
+
+  // Auto-load newer entries when actively scrolling upward near the top of the feed
+  let prevScrollY = window.scrollY;
+  window.addEventListener(
+    'scroll',
+    () => {
+      const currentY = window.scrollY;
+      const scrollingUp = currentY < prevScrollY;
+      prevScrollY = currentY;
+
+      if (
+        scrollingUp &&
+        feedList &&
+        loadNewerBtn &&
+        !loadNewerBtn.classList.contains('hidden')
+      ) {
+        const feedTop = feedList.getBoundingClientRect().top;
+        if (feedTop > -260) {
+          loadNewerEntries();
+        }
+      }
+    },
+    { passive: true },
+  );
+
+  // Also trigger upward load if the user scrolls wheel UP right at the top after jumping
+  window.addEventListener(
+    'wheel',
+    (e) => {
+      if (
+        e.deltaY < -20 &&
+        window.scrollY <= 120 &&
+        loadNewerBtn &&
+        !loadNewerBtn.classList.contains('hidden')
+      ) {
+        loadNewerEntries();
+      }
+    },
+    { passive: true },
+  );
 
   // Downward: Continuous infinite scroll + clickable Load More fallback
   async function loadOlderEntries() {
