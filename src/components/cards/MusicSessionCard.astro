@@ -1,0 +1,103 @@
+---
+import { formatShortDate } from '../../lib/format';
+import type { UnifiedFeedItem } from '../../lib/types';
+import MusicBlockCard from './MusicBlockCard.astro';
+
+interface Props {
+  item: UnifiedFeedItem;
+}
+
+const { item } = Astro.props;
+const blocks = item.metadata.sessionBlocks ?? [];
+const totalPlays = item.metadata.totalPlays ?? blocks.length;
+const startAt = item.metadata.sessionStartAt;
+const endAt = item.metadata.sessionEndAt;
+
+const startLabel = startAt ? formatShortDate(startAt) : '';
+const endLabel = endAt ? formatShortDate(endAt) : '';
+const dateSpan =
+  startLabel && endLabel && startLabel !== endLabel
+    ? `${startLabel} – ${endLabel}`
+    : endLabel || startLabel;
+
+// Collect unique cover art thumbnails for the compact mosaic strip
+const seenArt = new Set<string>();
+const covers: Array<{ url: string; title: string }> = [];
+for (const b of blocks) {
+  if (b.imageUrl && !seenArt.has(b.imageUrl)) {
+    seenArt.add(b.imageUrl);
+    covers.push({ url: b.imageUrl, title: b.title });
+  }
+}
+const visibleCovers = covers.slice(0, 5);
+const extraCount = Math.max(0, blocks.length - visibleCovers.length);
+---
+
+<div class="space-y-3">
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div class="min-w-0 space-y-1">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <span class="rounded-md bg-emerald-50 border border-emerald-200/70 px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-emerald-800">
+          Listening Session
+        </span>
+        <span class="font-mono text-[11px] text-muted">
+          {blocks.length} blocks · {totalPlays} plays
+        </span>
+        {dateSpan && (
+          <span class="font-mono text-[11px] text-muted/80">
+            · {dateSpan}
+          </span>
+        )}
+      </div>
+
+      {item.subtitle && (
+        <h2 class="font-heading text-base sm:text-lg font-semibold tracking-tight text-ink leading-snug line-clamp-1">
+          {item.subtitle}
+        </h2>
+      )}
+    </div>
+
+    <!-- Compact album-art mosaic strip -->
+    {visibleCovers.length > 0 && (
+      <div class="flex items-center gap-1.5 shrink-0">
+        {visibleCovers.map((c) => (
+          <div class="h-11 w-11 overflow-hidden rounded-lg border border-hairline bg-stone-100 shadow-2xs">
+            <img
+              src={c.url}
+              alt={c.title}
+              loading="lazy"
+              class="h-full w-full object-cover"
+            />
+          </div>
+        ))}
+        {extraCount > 0 && (
+          <div class="flex h-11 w-11 items-center justify-center rounded-lg border border-hairline bg-stone-50 font-mono text-[11px] font-medium text-muted">
+            +{extraCount}
+          </div>
+        )}
+      </div>
+    )}
+  </div>
+
+  <!-- Expandable drawer showing every collapsed album/artist block -->
+  <details class="group rounded-xl border border-hairline/80 bg-paper/70">
+    <summary class="flex cursor-pointer list-none items-center justify-between px-3.5 py-2 text-xs font-medium text-muted hover:text-ink transition-colors select-none">
+      <span>
+        View all {blocks.length} album &amp; artist blocks in this session
+      </span>
+      <span class="font-mono text-[11px] transition-transform duration-200 group-open:rotate-180">
+        ▾
+      </span>
+    </summary>
+    <div class="divide-y divide-hairline/80 border-t border-hairline/80 px-3.5">
+      {blocks.map((block) => (
+        <div class="py-3.5">
+          <div class="mb-2 flex items-center justify-between text-[10px] font-mono text-muted">
+            <span>{formatShortDate(block.occurredAt)}</span>
+          </div>
+          <MusicBlockCard item={block} />
+        </div>
+      ))}
+    </div>
+  </details>
+</div>

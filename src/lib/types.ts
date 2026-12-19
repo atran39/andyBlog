@@ -50,11 +50,16 @@ export interface FeedItemMetadata {
   rewatch?: boolean;
   watchedDate?: string;
 
-  // Music (Last.fm album/artist block)
+  // Music (Last.fm / ListenBrainz album/artist block or collapsed session)
   groupType?: 'album' | 'artist';
   playCount?: number;
   tracks?: MusicBlockTrack[];
   appleMusicUrl?: string;
+  isSession?: boolean;
+  sessionBlocks?: UnifiedFeedItem[];
+  sessionStartAt?: string;
+  sessionEndAt?: string;
+  totalPlays?: number;
 
   // Social (Bluesky / X)
   handle?: string;

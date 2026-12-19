@@ -35,18 +35,18 @@ const activeSort: 'recent' | 'top' =
     ? 'top'
     : 'recent';
 
-const rawLimit = Number(Astro.url.searchParams.get('limit') ?? '25');
+const rawLimit = Number(Astro.url.searchParams.get('limit') ?? '20');
 const limit = Number.isFinite(rawLimit)
   ? Math.min(Math.max(rawLimit, 10), 100)
-  : 25;
+  : 20;
 
 const feed = await getUnifiedFeed({
   category: activeCategory,
   sort: activeSort,
   limit,
 });
-const hasMore = feed.totalCount > feed.items.length;
-const nextLimit = Math.min(limit + 25, 100);
+const hasMore = feed.hasMore;
+const nextLimit = Math.min(limit + 20, 100);
 const nextParams = new URLSearchParams();
 if (activeCategory !== 'all') nextParams.set('category', activeCategory);
 if (activeSort === 'top') nextParams.set('sort', 'top');
@@ -135,11 +135,11 @@ const showSortToggle =
         href={nextHref}
         data-category={activeCategory}
         data-sort={activeSort}
-        data-offset={feed.items.length}
-        data-page-size="25"
+        data-offset={feed.nextOffset}
+        data-page-size="20"
         class="inline-flex items-center gap-2 rounded-full border border-hairline bg-surface px-5 py-2 text-xs font-medium text-ink hover:border-zinc-400 transition-colors shadow-2xs cursor-pointer"
       >
-        Load older entries ({feed.totalCount - feed.items.length} more)
+        Load older entries
       </a>
     </div>
   )}
@@ -189,11 +189,11 @@ const showSortToggle =
       const nextOffset = Number(
         res.headers.get('X-Next-Offset') || String(offset + pageSize),
       );
-      const remaining = Number(res.headers.get('X-Remaining') || '0');
+      const hasMoreHeader = res.headers.get('X-Has-More') === 'true';
 
-      if (remaining > 0) {
+      if (hasMoreHeader) {
         btn.dataset.offset = String(nextOffset);
-        btn.textContent = `Load older entries (${remaining} more)`;
+        btn.textContent = 'Load older entries';
       } else {
         wrap?.remove();
       }

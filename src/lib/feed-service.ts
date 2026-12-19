@@ -32,9 +32,85 @@ function mapDbRowToUnified(row: DbFeedItem): UnifiedFeedItem {
   };
 }
 
+/**
+ * Collapses consecutive `music` items in the unified `All` stream into a single
+ * expandable Listening Session card so music never floods out workouts, films,
+ * books, writing, or social posts.
+ */
+function collapseConsecutiveMusic(items: UnifiedFeedItem[]): UnifiedFeedItem[] {
+  const result: UnifiedFeedItem[] = [];
+  let buffer: UnifiedFeedItem[] = [];
+
+  const flush = () => {
+    if (buffer.length === 0) return;
+    if (buffer.length === 1) {
+      result.push(buffer[0]);
+      buffer = [];
+      return;
+    }
+
+    const newest = buffer[0];
+    const oldest = buffer[buffer.length - 1];
+    const totalPlays = buffer.reduce(
+      (sum, b) => sum + (b.metadata.playCount ?? b.metadata.tracks?.length ?? 1),
+      0,
+    );
+
+    const uniqueArtists = [
+      ...new Set(
+        buffer
+          .map((b) =>
+            b.metadata.groupType === 'artist' ? b.title : b.subtitle || b.title,
+          )
+          .filter(Boolean),
+      ),
+    ];
+
+    const summaryArtists =
+      uniqueArtists.length <= 3
+        ? uniqueArtists.join(', ')
+        : `${uniqueArtists.slice(0, 3).join(', ')} + ${uniqueArtists.length - 3} more`;
+
+    result.push({
+      id: `music-session-${newest.id}-${buffer.length}`,
+      source: newest.source,
+      category: 'music',
+      title: `Listening Session · ${buffer.length} blocks`,
+      subtitle: summaryArtists,
+      occurredAt: newest.occurredAt,
+      url: newest.url,
+      imageUrl: buffer.find((b) => b.imageUrl)?.imageUrl ?? null,
+      notes: null,
+      metadata: {
+        isSession: true,
+        sessionBlocks: [...buffer],
+        sessionStartAt: oldest.occurredAt,
+        sessionEndAt: newest.occurredAt,
+        totalPlays,
+      },
+    });
+    buffer = [];
+  };
+
+  for (const item of items) {
+    if (item.category === 'music') {
+      buffer.push(item);
+    } else {
+      flush();
+      result.push(item);
+    }
+  }
+  flush();
+
+  return result;
+}
+
 export interface UnifiedFeedResult {
   items: UnifiedFeedItem[];
   totalCount: number;
+  nextOffset: number;
+  hasMore: boolean;
+  remainingCount: number;
   categoryCounts: Record<FeedCategory | 'all', number>;
   latestMetric: DailyMetric | null;
   usingMockData: boolean;
@@ -61,7 +137,7 @@ export async function getUnifiedFeed(options?: {
   const activeCategory = options?.category ?? 'all';
   const sort = options?.sort ?? 'recent';
   const offset = Math.max(0, options?.offset ?? 0);
-  const limit = options?.limit ?? 25;
+  const limit = options?.limit ?? 20;
 
   // 1. Load local MDX blog posts from Astro Content Collections
   const posts = await getCollection('blog', ({ data }) => !data.draft);
@@ -128,14 +204,19 @@ export async function getUnifiedFeed(options?: {
       });
       categoryCounts.all = blogItems.length + dbTotal;
 
-      // Only use live DB path when Supabase actually has synced rows
       if (dbTotal > 0) {
         const latestMetric = metricRes.data ?? null;
 
         if (activeCategory === 'writing') {
+          const slice = blogItems.slice(offset, offset + limit);
+          const nextOffset = offset + slice.length;
+          const remaining = Math.max(0, blogItems.length - nextOffset);
           return {
-            items: blogItems.slice(offset, offset + limit),
+            items: slice,
             totalCount: blogItems.length,
+            nextOffset,
+            hasMore: remaining > 0,
+            remainingCount: remaining,
             categoryCounts,
             latestMetric,
             usingMockData: false,
@@ -162,41 +243,88 @@ export async function getUnifiedFeed(options?: {
           );
 
           if (!error && rows) {
+            const mapped = (rows as DbFeedItem[]).map(mapDbRowToUnified);
+            const nextOffset = offset + mapped.length;
+            const totalCat = categoryCounts[activeCategory];
+            const remaining = Math.max(0, totalCat - nextOffset);
             return {
-              items: (rows as DbFeedItem[]).map(mapDbRowToUnified),
-              totalCount: categoryCounts[activeCategory],
+              items: mapped,
+              totalCount: totalCat,
+              nextOffset,
+              hasMore: remaining > 0,
+              remainingCount: remaining,
               categoryCounts,
               latestMetric,
               usingMockData: false,
             };
           }
         } else {
-          // Unified 'all' stream: fetch only the prefix needed to merge cleanly with local MDX posts
-          const needed = offset + limit;
-          const { data: rows, error } = await supabase
-            .from('feed_items')
-            .select(SELECT_COLUMNS)
-            .order('occurred_at', { ascending: false })
-            .range(0, Math.max(0, needed - 1));
+          // Unified 'All' stream: fetch raw rows in chunks so collapsing consecutive
+          // music blocks still yields a full, rich page of ~`limit` visual cards.
+          // `offset` represents the visual card offset in the collapsed stream.
+          const rawRows: UnifiedFeedItem[] = [];
+          const chunkSize = 150;
+          let dbCursor = 0;
+          let collapsed: UnifiedFeedItem[] = [];
+          let exhausted = false;
 
-          if (!error && rows) {
-            const merged = [
-              ...blogItems,
-              ...(rows as DbFeedItem[]).map(mapDbRowToUnified),
-            ].sort(
+          // Fetch chunks until we have enough collapsed visual cards (plus 1 lookahead)
+          // or exhaust the database (cap at 10 chunks = 1,500 rows per request).
+          for (let iter = 0; iter < 10; iter++) {
+            const { data: chunk, error } = await supabase
+              .from('feed_items')
+              .select(SELECT_COLUMNS)
+              .order('occurred_at', { ascending: false })
+              .range(dbCursor, dbCursor + chunkSize - 1);
+
+            if (error || !chunk) break;
+            rawRows.push(...(chunk as DbFeedItem[]).map(mapDbRowToUnified));
+            dbCursor += chunk.length;
+            if (chunk.length < chunkSize) {
+              exhausted = true;
+            }
+
+            // Merge local MDX blog posts chronologically up to the oldest fetched DB row
+            const oldestFetchedMs =
+              rawRows.length > 0
+                ? new Date(rawRows[rawRows.length - 1].occurredAt).getTime()
+                : 0;
+            const relevantBlogs = exhausted
+              ? blogItems
+              : blogItems.filter(
+                  (b) => new Date(b.occurredAt).getTime() >= oldestFetchedMs,
+                );
+
+            const mergedRaw = [...relevantBlogs, ...rawRows].sort(
               (a, b) =>
                 new Date(b.occurredAt).getTime() -
                 new Date(a.occurredAt).getTime(),
             );
+            collapsed = collapseConsecutiveMusic(mergedRaw);
 
-            return {
-              items: merged.slice(offset, offset + limit),
-              totalCount: categoryCounts.all,
-              categoryCounts,
-              latestMetric,
-              usingMockData: false,
-            };
+            // Stop once we have `offset + limit + 2` cards (ensures trailing music session is complete!)
+            if (exhausted || collapsed.length >= offset + limit + 2) {
+              break;
+            }
           }
+
+          const pageItems = collapsed.slice(offset, offset + limit);
+          const nextOffset = offset + pageItems.length;
+          const hasMore = !exhausted || nextOffset < collapsed.length;
+          const remainingCount = exhausted
+            ? Math.max(0, collapsed.length - nextOffset)
+            : Math.max(1, dbTotal - dbCursor);
+
+          return {
+            items: pageItems,
+            totalCount: categoryCounts.all,
+            nextOffset,
+            hasMore,
+            remainingCount,
+            categoryCounts,
+            latestMetric,
+            usingMockData: false,
+          };
         }
       }
     } catch {
@@ -225,13 +353,13 @@ export async function getUnifiedFeed(options?: {
     categoryCounts[item.category] = (categoryCounts[item.category] ?? 0) + 1;
   }
 
-  const filtered =
+  let filtered =
     activeCategory === 'all'
-      ? merged
+      ? collapseConsecutiveMusic(merged)
       : merged.filter((item) => item.category === activeCategory);
 
   if (sort === 'top') {
-    filtered.sort((a, b) => {
+    filtered = [...filtered].sort((a, b) => {
       const ra = a.rating ?? -1;
       const rb = b.rating ?? -1;
       if (rb !== ra) return rb - ra;
@@ -241,9 +369,16 @@ export async function getUnifiedFeed(options?: {
     });
   }
 
+  const slice = filtered.slice(offset, offset + limit);
+  const nextOffset = offset + slice.length;
+  const remainingCount = Math.max(0, filtered.length - nextOffset);
+
   return {
-    items: filtered.slice(offset, offset + limit),
+    items: slice,
     totalCount: filtered.length,
+    nextOffset,
+    hasMore: remainingCount > 0,
+    remainingCount,
     categoryCounts,
     latestMetric: MOCK_DAILY_METRIC,
     usingMockData: true,

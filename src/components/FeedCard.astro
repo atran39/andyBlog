@@ -6,6 +6,7 @@ import FitnessCard from './cards/FitnessCard.astro';
 import FoodCard from './cards/FoodCard.astro';
 import MovieCard from './cards/MovieCard.astro';
 import MusicBlockCard from './cards/MusicBlockCard.astro';
+import MusicSessionCard from './cards/MusicSessionCard.astro';
 import SocialCard from './cards/SocialCard.astro';
 import WritingCard from './cards/WritingCard.astro';
 
@@ -55,7 +56,12 @@ const badge = sourceMeta[item.source] ?? {
   {item.category === 'writing' && <WritingCard item={item} />}
   {item.category === 'fitness' && <FitnessCard item={item} />}
   {item.category === 'movies' && <MovieCard item={item} />}
-  {item.category === 'music' && <MusicBlockCard item={item} />}
+  {item.category === 'music' &&
+    (item.metadata.isSession ? (
+      <MusicSessionCard item={item} />
+    ) : (
+      <MusicBlockCard item={item} />
+    ))}
   {item.category === 'social' && <SocialCard item={item} />}
 
   {item.category === 'food' && <FoodCard item={item} />}

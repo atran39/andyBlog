@@ -34,10 +34,10 @@ const activeSort: 'recent' | 'top' =
 const rawOffset = Number(Astro.url.searchParams.get('offset') ?? '0');
 const offset = Number.isFinite(rawOffset) ? Math.max(0, Math.floor(rawOffset)) : 0;
 
-const rawLimit = Number(Astro.url.searchParams.get('limit') ?? '25');
+const rawLimit = Number(Astro.url.searchParams.get('limit') ?? '20');
 const limit = Number.isFinite(rawLimit)
   ? Math.min(Math.max(Math.floor(rawLimit), 1), 50)
-  : 25;
+  : 20;
 
 const feed = await getUnifiedFeed({
   category: activeCategory,
@@ -46,11 +46,9 @@ const feed = await getUnifiedFeed({
   limit,
 });
 
-const loadedThrough = offset + feed.items.length;
-const remaining = Math.max(0, feed.totalCount - loadedThrough);
-
-Astro.response.headers.set('X-Next-Offset', String(loadedThrough));
-Astro.response.headers.set('X-Remaining', String(remaining));
+Astro.response.headers.set('X-Next-Offset', String(feed.nextOffset));
+Astro.response.headers.set('X-Has-More', String(feed.hasMore));
+Astro.response.headers.set('X-Remaining', String(feed.remainingCount));
 Astro.response.headers.set(
   'Cache-Control',
   'public, s-maxage=120, stale-while-revalidate=600',
