@@ -537,26 +537,50 @@ async function backfillListenBrainz() {
     const params = new URLSearchParams({ count: '100' });
     if (maxTs) params.set('max_ts', String(maxTs));
 
-    let res;
-    try {
-      res = await fetch(
-        `https://api.listenbrainz.org/1/user/${encodedUser}/listens?${params.toString()}`,
-        {
-          headers: { 'User-Agent': 'andyBlog/1.0 (+backfill)' },
-          signal: AbortSignal.timeout(20000),
-        },
-      );
-    } catch (err) {
-      console.warn(`  [listenbrainz] Page ${page} timeout, stopping pagination:`, err.message);
-      break;
+    let data = null;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const res = await fetch(
+          `https://api.listenbrainz.org/1/user/${encodedUser}/listens?${params.toString()}`,
+          {
+            headers: {
+              'User-Agent': 'andyBlog/1.0 (+backfill)',
+              Accept: 'application/json',
+            },
+            signal: AbortSignal.timeout(20000),
+          },
+        );
+
+        const remaining = Number(res.headers.get('x-ratelimit-remaining') ?? '10');
+        const resetIn = Number(res.headers.get('x-ratelimit-reset-in') ?? '2');
+        if (res.status === 429 || (Number.isFinite(remaining) && remaining <= 1)) {
+          const waitMs = Math.min(10000, Math.max(1000, (resetIn + 1) * 1000));
+          await sleep(waitMs);
+          if (res.status === 429) continue;
+        }
+
+        const ct = res.headers.get('content-type') || '';
+        if (!res.ok || !ct.includes('json')) {
+          if (attempt < 3) {
+            await sleep(1500 * attempt);
+            continue;
+          }
+          console.warn(`  [listenbrainz] Page ${page} returned HTTP ${res.status} (${ct}), saving collected listens so far.`);
+          break;
+        }
+
+        data = await res.json();
+        break;
+      } catch (err) {
+        if (attempt < 3) {
+          await sleep(1500 * attempt);
+          continue;
+        }
+        console.warn(`  [listenbrainz] Page ${page} error (${err.message}), saving collected listens so far.`);
+      }
     }
 
-    if (!res.ok) {
-      console.warn(`  [listenbrainz] HTTP ${res.status} on page ${page}, stopping pagination.`);
-      break;
-    }
-
-    const data = await res.json();
+    if (!data) break;
     const listens = (data.payload?.listens ?? []).filter(
       (l) => Boolean(l.listened_at) && Boolean(l.track_metadata?.track_name),
     );
@@ -572,7 +596,7 @@ async function backfillListenBrainz() {
       console.log(`  [listenbrainz] Fetched ${allListens.length} listens (back to ${oldestDate})`);
     }
     if (listens.length < 100) break;
-    await sleep(250);
+    await sleep(450);
   }
 
   // Group into per-day, per-album / per-artist Music Blocks
