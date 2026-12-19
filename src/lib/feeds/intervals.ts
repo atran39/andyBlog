@@ -1,5 +1,6 @@
 import { simplifyPath, trimPrivacyZones } from '../geo';
 import type { DailyMetric, DbFeedItem } from '../types';
+import { fetchWorkoutWeather } from '../weather';
 
 function getEnv(key: string): string | undefined {
   return import.meta.env[key] ?? process.env[key];
@@ -151,6 +152,11 @@ export async function fetchIntervalsRange(
       ? new Date(act.start_date).toISOString()
       : new Date(act.start_date_local!).toISOString();
 
+    const weather =
+      polyline && polyline.length > 0
+        ? await fetchWorkoutWeather(polyline[0][0], polyline[0][1], occurredAt)
+        : undefined;
+
     const sportType = act.type || 'Workout';
     const stravaId = act.strava_id ? String(act.strava_id) : null;
 
@@ -181,6 +187,7 @@ export async function fetchIntervalsRange(
           : undefined,
         stravaId,
         polyline,
+        weather,
       },
     });
   }

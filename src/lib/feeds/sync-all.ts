@@ -114,6 +114,9 @@ export async function runFullSync(): Promise<{
           act.metadata.photos = prevPhotos;
           act.image_url = prev?.image_url ?? prevPhotos[0].url;
         }
+        if (!act.metadata.weather && prev?.metadata?.weather) {
+          act.metadata.weather = prev.metadata.weather;
+        }
       }
     }
 

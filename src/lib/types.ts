@@ -32,6 +32,15 @@ export interface MusicBlockTrack {
   url?: string;
 }
 
+export interface WorkoutWeather {
+  tempF: number;
+  feelsLikeF?: number;
+  humidity?: number;
+  windMph?: number;
+  weatherCode?: number;
+  condition: string;
+}
+
 export interface FeedItemMetadata {
   // Fitness (Intervals.icu + Strava)
   sportType?: string;
@@ -44,6 +53,7 @@ export interface FeedItemMetadata {
   stravaId?: string | null;
   polyline?: [number, number][]; // Simplified [lat, lng] array (privacy-trimmed)
   photos?: StravaPhoto[];
+  weather?: WorkoutWeather;
 
   // Movies (Letterboxd)
   filmYear?: number;

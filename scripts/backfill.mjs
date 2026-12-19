@@ -24,7 +24,7 @@ const args = Object.fromEntries(
 );
 
 const requestedSources = new Set(
-  (args.sources || 'intervals,hardcover,listenbrainz,bluesky,letterboxd')
+  (args.sources || 'intervals,hardcover,listenbrainz,bluesky,letterboxd,weather')
     .split(',')
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean),
@@ -866,6 +866,107 @@ async function backfillLetterboxd() {
 }
 
 // ============================================================================
+// 6. WORKOUT WEATHER BACKFILL (Open-Meteo — 100% Free, Zero API Key)
+// ============================================================================
+function wmoLabel(code) {
+  if (code === 0) return 'Clear';
+  if (code === 1 || code === 2) return 'Partly cloudy';
+  if (code === 3) return 'Overcast';
+  if (code === 45 || code === 48) return 'Fog';
+  if (code >= 51 && code <= 57) return 'Drizzle';
+  if (code >= 61 && code <= 67) return 'Rain';
+  if (code >= 71 && code <= 77) return 'Snow';
+  if (code >= 80 && code <= 82) return 'Showers';
+  if (code >= 85 && code <= 86) return 'Snow showers';
+  if (code >= 95) return 'Thunderstorm';
+  return 'Mixed';
+}
+
+async function backfillWorkoutWeather() {
+  console.log('[weather] Finding GPS workouts missing weather data...');
+  const { data: rows, error } = await supabase
+    .from('feed_items')
+    .select('id, title, occurred_at, metadata')
+    .eq('category', 'fitness')
+    .order('occurred_at', { ascending: false })
+    .limit(500);
+
+  if (error) throw new Error(`Supabase query failed: ${error.message}`);
+
+  const targets = (rows ?? []).filter(
+    (r) =>
+      Array.isArray(r.metadata?.polyline) &&
+      r.metadata.polyline.length > 0 &&
+      !r.metadata?.weather,
+  );
+
+  if (targets.length === 0) {
+    console.log('[weather] All GPS workouts already have weather data!');
+    return;
+  }
+
+  console.log(`[weather] Fetching historical Open-Meteo weather for ${targets.length} workouts...`);
+  let enriched = 0;
+
+  for (const row of targets) {
+    const [lat, lng] = row.metadata.polyline[0];
+    const dt = new Date(row.occurred_at);
+    const dateStr = dt.toISOString().slice(0, 10);
+    const hourIdx = dt.getUTCHours();
+    const ageDays = (Date.now() - dt.getTime()) / (24 * 60 * 60 * 1000);
+    const base =
+      ageDays <= 5
+        ? 'https://api.open-meteo.com/v1/forecast'
+        : 'https://archive-api.open-meteo.com/v1/archive';
+
+    const params = new URLSearchParams({
+      latitude: Number(lat).toFixed(4),
+      longitude: Number(lng).toFixed(4),
+      start_date: dateStr,
+      end_date: dateStr,
+      hourly: 'temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code',
+      temperature_unit: 'fahrenheit',
+      wind_speed_unit: 'mph',
+      timezone: 'UTC',
+    });
+
+    try {
+      const res = await fetch(`${base}?${params.toString()}`, {
+        signal: AbortSignal.timeout(10000),
+      });
+      if (!res.ok) continue;
+      const json = await res.json();
+      const h = json.hourly;
+      if (!h?.temperature_2m?.length) continue;
+      const idx = Math.min(Math.max(0, hourIdx), h.temperature_2m.length - 1);
+      const temp = h.temperature_2m[idx];
+      if (typeof temp !== 'number' || !Number.isFinite(temp)) continue;
+
+      const weather = {
+        tempF: Math.round(temp),
+        feelsLikeF: typeof h.apparent_temperature?.[idx] === 'number' ? Math.round(h.apparent_temperature[idx]) : undefined,
+        humidity: typeof h.relative_humidity_2m?.[idx] === 'number' ? Math.round(h.relative_humidity_2m[idx]) : undefined,
+        windMph: typeof h.wind_speed_10m?.[idx] === 'number' ? Math.round(h.wind_speed_10m[idx]) : undefined,
+        weatherCode: typeof h.weather_code?.[idx] === 'number' ? h.weather_code[idx] : undefined,
+        condition: wmoLabel(h.weather_code?.[idx]),
+      };
+
+      const { error: upErr } = await supabase
+        .from('feed_items')
+        .update({ metadata: { ...row.metadata, weather } })
+        .eq('id', row.id);
+
+      if (!upErr) enriched++;
+      await sleep(150);
+    } catch {
+      // skip individual timeout and continue
+    }
+  }
+
+  console.log(`[weather] Done! Enriched ${enriched} / ${targets.length} workouts with historical weather.`);
+}
+
+// ============================================================================
 // RUNNER
 // ============================================================================
 async function main() {
@@ -875,6 +976,7 @@ async function main() {
   if (requestedSources.has('bluesky')) await backfillBluesky();
   if (requestedSources.has('listenbrainz')) await backfillListenBrainz();
   if (requestedSources.has('letterboxd')) await backfillLetterboxd();
+  if (requestedSources.has('weather')) await backfillWorkoutWeather();
   console.log('\nAll-time backfill complete!');
 }
 
