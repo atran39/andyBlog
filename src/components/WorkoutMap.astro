@@ -126,13 +126,13 @@ const serialized = JSON.stringify(polyline);
       },
     );
 
-    // Alternate: CartoDB Voyager (Clean editorial street/topo map — free, no API key)
+    // Alternate: Esri World Topographic Map (Keyless, shows streets, parks & trails)
     const streetsLayer = L.tileLayer(
-      'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
       {
         maxZoom: 19,
-        subdomains: 'abcd',
-        attribution: '© OSM · CARTO',
+        maxNativeZoom: 18,
+        attribution: 'Map © Esri',
       },
     );
 
