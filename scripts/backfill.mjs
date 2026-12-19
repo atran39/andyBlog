@@ -884,16 +884,25 @@ function wmoLabel(code) {
 
 async function backfillWorkoutWeather() {
   console.log('[weather] Finding GPS workouts missing weather data...');
-  const { data: rows, error } = await supabase
-    .from('feed_items')
-    .select('id, title, occurred_at, metadata')
-    .eq('category', 'fitness')
-    .order('occurred_at', { ascending: false })
-    .limit(500);
+  const rows = [];
+  const pageSize = 1000;
+  let from = 0;
+  while (true) {
+    const { data, error } = await supabase
+      .from('feed_items')
+      .select('id, title, occurred_at, metadata')
+      .eq('category', 'fitness')
+      .order('occurred_at', { ascending: false })
+      .range(from, from + pageSize - 1);
 
-  if (error) throw new Error(`Supabase query failed: ${error.message}`);
+    if (error) throw new Error(`Supabase query failed: ${error.message}`);
+    if (!data || data.length === 0) break;
+    rows.push(...data);
+    if (data.length < pageSize) break;
+    from += pageSize;
+  }
 
-  const targets = (rows ?? []).filter(
+  const targets = rows.filter(
     (r) =>
       Array.isArray(r.metadata?.polyline) &&
       r.metadata.polyline.length > 0 &&
@@ -907,48 +916,78 @@ async function backfillWorkoutWeather() {
 
   console.log(`[weather] Fetching historical Open-Meteo weather for ${targets.length} workouts...`);
   let enriched = 0;
+  let failed = 0;
+  const dayCache = new Map();
 
-  for (const row of targets) {
+  for (let i = 0; i < targets.length; i++) {
+    const row = targets[i];
     const [lat, lng] = row.metadata.polyline[0];
     const dt = new Date(row.occurred_at);
     const dateStr = dt.toISOString().slice(0, 10);
     const hourIdx = dt.getUTCHours();
-    const ageDays = (Date.now() - dt.getTime()) / (24 * 60 * 60 * 1000);
-    const base =
-      ageDays <= 5
-        ? 'https://api.open-meteo.com/v1/forecast'
-        : 'https://archive-api.open-meteo.com/v1/archive';
-
-    const params = new URLSearchParams({
-      latitude: Number(lat).toFixed(4),
-      longitude: Number(lng).toFixed(4),
-      start_date: dateStr,
-      end_date: dateStr,
-      hourly: 'temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code',
-      temperature_unit: 'fahrenheit',
-      wind_speed_unit: 'mph',
-      timezone: 'UTC',
-    });
+    const cacheKey = `${Number(lat).toFixed(2)},${Number(lng).toFixed(2)},${dateStr}`;
 
     try {
-      const res = await fetch(`${base}?${params.toString()}`, {
-        signal: AbortSignal.timeout(10000),
-      });
-      if (!res.ok) continue;
-      const json = await res.json();
-      const h = json.hourly;
-      if (!h?.temperature_2m?.length) continue;
-      const idx = Math.min(Math.max(0, hourIdx), h.temperature_2m.length - 1);
-      const temp = h.temperature_2m[idx];
-      if (typeof temp !== 'number' || !Number.isFinite(temp)) continue;
+      let hourly = dayCache.get(cacheKey);
+      if (!hourly) {
+        const ageDays = (Date.now() - dt.getTime()) / (24 * 60 * 60 * 1000);
+        const base =
+          ageDays <= 5
+            ? 'https://api.open-meteo.com/v1/forecast'
+            : 'https://archive-api.open-meteo.com/v1/archive';
+
+        const params = new URLSearchParams({
+          latitude: Number(lat).toFixed(4),
+          longitude: Number(lng).toFixed(4),
+          start_date: dateStr,
+          end_date: dateStr,
+          hourly: 'temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code',
+          temperature_unit: 'fahrenheit',
+          wind_speed_unit: 'mph',
+          timezone: 'UTC',
+        });
+
+        let res = null;
+        for (let attempt = 0; attempt < 3; attempt++) {
+          res = await fetch(`${base}?${params.toString()}`, {
+            signal: AbortSignal.timeout(12000),
+          });
+          if (res.status === 429 || res.status >= 500) {
+            await sleep(2500 * (attempt + 1));
+            continue;
+          }
+          break;
+        }
+        if (!res || !res.ok) {
+          failed++;
+          continue;
+        }
+        const json = await res.json();
+        hourly = json.hourly;
+        if (hourly?.temperature_2m?.length) {
+          dayCache.set(cacheKey, hourly);
+        }
+        await sleep(180);
+      }
+
+      if (!hourly?.temperature_2m?.length) {
+        failed++;
+        continue;
+      }
+      const idx = Math.min(Math.max(0, hourIdx), hourly.temperature_2m.length - 1);
+      const temp = hourly.temperature_2m[idx];
+      if (typeof temp !== 'number' || !Number.isFinite(temp)) {
+        failed++;
+        continue;
+      }
 
       const weather = {
         tempF: Math.round(temp),
-        feelsLikeF: typeof h.apparent_temperature?.[idx] === 'number' ? Math.round(h.apparent_temperature[idx]) : undefined,
-        humidity: typeof h.relative_humidity_2m?.[idx] === 'number' ? Math.round(h.relative_humidity_2m[idx]) : undefined,
-        windMph: typeof h.wind_speed_10m?.[idx] === 'number' ? Math.round(h.wind_speed_10m[idx]) : undefined,
-        weatherCode: typeof h.weather_code?.[idx] === 'number' ? h.weather_code[idx] : undefined,
-        condition: wmoLabel(h.weather_code?.[idx]),
+        feelsLikeF: typeof hourly.apparent_temperature?.[idx] === 'number' ? Math.round(hourly.apparent_temperature[idx]) : undefined,
+        humidity: typeof hourly.relative_humidity_2m?.[idx] === 'number' ? Math.round(hourly.relative_humidity_2m[idx]) : undefined,
+        windMph: typeof hourly.wind_speed_10m?.[idx] === 'number' ? Math.round(hourly.wind_speed_10m[idx]) : undefined,
+        weatherCode: typeof hourly.weather_code?.[idx] === 'number' ? hourly.weather_code[idx] : undefined,
+        condition: wmoLabel(hourly.weather_code?.[idx]),
       };
 
       const { error: upErr } = await supabase
@@ -957,9 +996,13 @@ async function backfillWorkoutWeather() {
         .eq('id', row.id);
 
       if (!upErr) enriched++;
-      await sleep(150);
+      else failed++;
     } catch {
-      // skip individual timeout and continue
+      failed++;
+    }
+
+    if ((i + 1) % 50 === 0 || i + 1 === targets.length) {
+      console.log(`  [weather] Progress: ${i + 1} / ${targets.length} (enriched: ${enriched}, skipped: ${failed})`);
     }
   }
 

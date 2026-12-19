@@ -4,6 +4,7 @@ export type FeedSource =
   | 'lastfm'
   | 'letterboxd'
   | 'intervals'
+  | 'strava'
   | 'bluesky'
   | 'x'
   | 'beli'

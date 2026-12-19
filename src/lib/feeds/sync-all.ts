@@ -107,7 +107,31 @@ export async function runFullSync(): Promise<{
         });
       }
 
+      // Also avoid duplicating workouts previously imported from a Strava archive
+      const stravaIds = activities
+        .map((a) => a.metadata.stravaId)
+        .filter((id): id is string => Boolean(id));
+      const existingStravaSet = new Set<string>();
+      if (stravaIds.length > 0) {
+        const { data: stravaRows } = await supabase
+          .from('feed_items')
+          .select('external_id')
+          .eq('source', 'strava')
+          .in('external_id', stravaIds);
+        for (const r of stravaRows ?? []) {
+          existingStravaSet.add(r.external_id as string);
+        }
+      }
+
+      const dedupedActivities: DbFeedItem[] = [];
       for (const act of activities) {
+        if (
+          act.metadata.stravaId &&
+          existingStravaSet.has(act.metadata.stravaId) &&
+          !existingMap.has(act.external_id)
+        ) {
+          continue;
+        }
         const prev = existingMap.get(act.external_id);
         const prevPhotos = prev?.metadata?.photos ?? [];
         if (prevPhotos.length > 0) {
@@ -117,10 +141,12 @@ export async function runFullSync(): Promise<{
         if (!act.metadata.weather && prev?.metadata?.weather) {
           act.metadata.weather = prev.metadata.weather;
         }
+        dedupedActivities.push(act);
       }
+
+      allItems.push(...dedupedActivities);
     }
 
-    allItems.push(...activities);
     results.push({
       source: 'intervals',
       status: activities.length > 0 || wellness.length > 0 ? 'ok' : 'skipped',
