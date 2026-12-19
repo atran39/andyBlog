@@ -179,11 +179,13 @@ const showSortToggle =
       template.innerHTML = html.trim();
       feedList.appendChild(template.content);
 
-      // Hydrate overhead satellite maps on any newly appended workout cards
-      const initMaps = (window as unknown as Record<string, unknown>)
-        .__initWorkoutMaps;
-      if (typeof initMaps === 'function') {
-        (initMaps as () => void)();
+      // Hydrate overhead satellite maps & album carousels on newly appended cards
+      const win = window as unknown as Record<string, unknown>;
+      if (typeof win.__initWorkoutMaps === 'function') {
+        (win.__initWorkoutMaps as () => void)();
+      }
+      if (typeof win.__initMusicCarousels === 'function') {
+        (win.__initMusicCarousels as () => void)();
       }
 
       const nextOffset = Number(

@@ -20,21 +20,42 @@ const dateSpan =
     ? `${startLabel} – ${endLabel}`
     : endLabel || startLabel;
 
-// Collect unique cover art thumbnails for the compact mosaic strip
-const seenArt = new Set<string>();
-const covers: Array<{ url: string; title: string }> = [];
+// Deduplicate album/artist slides while preserving chronological order & total plays
+interface CarouselSlide {
+  title: string;
+  subtitle: string;
+  imageUrl: string | null;
+  url: string | null;
+  plays: number;
+  dateLabel: string;
+}
+
+const slideMap = new Map<string, CarouselSlide>();
 for (const b of blocks) {
-  if (b.imageUrl && !seenArt.has(b.imageUrl)) {
-    seenArt.add(b.imageUrl);
-    covers.push({ url: b.imageUrl, title: b.title });
+  const key = `${b.title.toLowerCase()}::${(b.subtitle || '').toLowerCase()}`;
+  const plays = b.metadata.playCount ?? b.metadata.tracks?.length ?? 1;
+  const existing = slideMap.get(key);
+  if (existing) {
+    existing.plays += plays;
+    if (!existing.imageUrl && b.imageUrl) existing.imageUrl = b.imageUrl;
+  } else {
+    slideMap.set(key, {
+      title: b.title,
+      subtitle: b.subtitle || '',
+      imageUrl: b.imageUrl ?? null,
+      url: b.metadata.appleMusicUrl || b.url || null,
+      plays,
+      dateLabel: formatShortDate(b.occurredAt),
+    });
   }
 }
-const visibleCovers = covers.slice(0, 5);
-const extraCount = Math.max(0, blocks.length - visibleCovers.length);
+
+const slides = [...slideMap.values()];
 ---
 
-<div class="space-y-3">
-  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+<div class="music-carousel-card space-y-3.5">
+  <!-- Header row + carousel nav controls -->
+  <div class="flex items-start justify-between gap-3">
     <div class="min-w-0 space-y-1">
       <div class="flex flex-wrap items-center gap-1.5">
         <span class="rounded-md bg-emerald-50 border border-emerald-200/70 px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-emerald-800">
@@ -57,33 +78,83 @@ const extraCount = Math.max(0, blocks.length - visibleCovers.length);
       )}
     </div>
 
-    <!-- Compact album-art mosaic strip -->
-    {visibleCovers.length > 0 && (
-      <div class="flex items-center gap-1.5 shrink-0">
-        {visibleCovers.map((c) => (
-          <div class="h-11 w-11 overflow-hidden rounded-lg border border-hairline bg-stone-100 shadow-2xs">
-            <img
-              src={c.url}
-              alt={c.title}
-              loading="lazy"
-              class="h-full w-full object-cover"
-            />
-          </div>
-        ))}
-        {extraCount > 0 && (
-          <div class="flex h-11 w-11 items-center justify-center rounded-lg border border-hairline bg-stone-50 font-mono text-[11px] font-medium text-muted">
-            +{extraCount}
-          </div>
-        )}
+    {slides.length > 3 && (
+      <div class="hidden sm:flex items-center gap-1 shrink-0 pt-0.5">
+        <button
+          type="button"
+          data-carousel-prev
+          aria-label="Scroll albums left"
+          class="flex h-7 w-7 items-center justify-center rounded-full border border-hairline bg-paper text-muted hover:border-ink hover:text-ink transition-colors cursor-pointer"
+        >
+          ‹
+        </button>
+        <button
+          type="button"
+          data-carousel-next
+          aria-label="Scroll albums right"
+          class="flex h-7 w-7 items-center justify-center rounded-full border border-hairline bg-paper text-muted hover:border-ink hover:text-ink transition-colors cursor-pointer"
+        >
+          ›
+        </button>
       </div>
     )}
   </div>
 
-  <!-- Expandable drawer showing every collapsed album/artist block -->
+  <!-- Horizontal snap-scrolling album cover carousel -->
+  <div class="relative -mx-1">
+    <div
+      data-carousel-track
+      class="no-scrollbar flex gap-3 overflow-x-auto scroll-smooth snap-x snap-mandatory px-1 pb-1"
+    >
+      {slides.map((slide) => (
+        <a
+          href={slide.url ?? '#'}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="group/slide snap-start shrink-0 w-28 sm:w-32 space-y-1.5 block"
+        >
+          <div class="relative aspect-square w-full overflow-hidden rounded-xl border border-hairline bg-stone-100 shadow-2xs">
+            {slide.imageUrl ? (
+              <img
+                src={slide.imageUrl}
+                alt={`${slide.title} cover`}
+                loading="lazy"
+                class="h-full w-full object-cover transition-transform duration-300 group-hover/slide:scale-[1.04]"
+              />
+            ) : (
+              <div class="flex h-full w-full flex-col items-center justify-center bg-paper p-2 text-center">
+                <span class="font-display text-[10px] uppercase tracking-wider text-muted/60">
+                  LP
+                </span>
+                <span class="mt-1 text-[11px] font-heading font-semibold text-ink/80 line-clamp-2 leading-tight">
+                  {slide.title}
+                </span>
+              </div>
+            )}
+
+            <span class="absolute bottom-1.5 right-1.5 rounded-md bg-ink/80 px-1.5 py-0.5 font-mono text-[10px] font-medium text-white backdrop-blur-xs">
+              {slide.plays}×
+            </span>
+          </div>
+
+          <div class="min-w-0 px-0.5">
+            <p class="font-heading text-xs font-semibold text-ink truncate group-hover/slide:text-accent transition-colors">
+              {slide.title}
+            </p>
+            {slide.subtitle && (
+              <p class="text-[11px] text-muted truncate">{slide.subtitle}</p>
+            )}
+          </div>
+        </a>
+      ))}
+    </div>
+  </div>
+
+  <!-- Expandable drawer showing full tracklists for every block -->
   <details class="group rounded-xl border border-hairline/80 bg-paper/70">
     <summary class="flex cursor-pointer list-none items-center justify-between px-3.5 py-2 text-xs font-medium text-muted hover:text-ink transition-colors select-none">
       <span>
-        View all {blocks.length} album &amp; artist blocks in this session
+        View tracklists ({blocks.length} album &amp; artist blocks)
       </span>
       <span class="font-mono text-[11px] transition-transform duration-200 group-open:rotate-180">
         ▾
@@ -101,3 +172,31 @@ const extraCount = Math.max(0, blocks.length - visibleCovers.length);
     </div>
   </details>
 </div>
+
+<script>
+  function initMusicCarousels() {
+    document
+      .querySelectorAll<HTMLElement>(
+        '.music-carousel-card:not([data-carousel-bound="true"])',
+      )
+      .forEach((card) => {
+        card.dataset.carouselBound = 'true';
+        const track = card.querySelector<HTMLElement>('[data-carousel-track]');
+        const prev = card.querySelector<HTMLButtonElement>('[data-carousel-prev]');
+        const next = card.querySelector<HTMLButtonElement>('[data-carousel-next]');
+        if (!track) return;
+
+        const step = () => Math.max(240, Math.floor(track.clientWidth * 0.75));
+        prev?.addEventListener('click', () => {
+          track.scrollBy({ left: -step(), behavior: 'smooth' });
+        });
+        next?.addEventListener('click', () => {
+          track.scrollBy({ left: step(), behavior: 'smooth' });
+        });
+      });
+  }
+
+  (window as unknown as Record<string, unknown>).__initMusicCarousels =
+    initMusicCarousels;
+  initMusicCarousels();
+</script>

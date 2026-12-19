@@ -114,6 +114,16 @@
   border-radius: 0.25rem;
 }
 
+/* Hide scrollbars cleanly on horizontal carousels and filter bars */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 /* Subtle topographic dot grid for SVG GPS route fallback */
 .route-grid-bg {
   background-color: #f6f5f0;
