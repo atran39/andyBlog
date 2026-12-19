@@ -2,7 +2,8 @@
 
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-serif: "Newsreader", Georgia, Cambria, "Times New Roman", serif;
+  --font-display: "Michroma", ui-sans-serif, system-ui, sans-serif;
+  --font-heading: "Saira", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   --color-paper: #faf9f6;
@@ -35,18 +36,18 @@
 }
 
 .prose-editorial h2 {
-  font-family: var(--font-serif);
-  font-size: 1.55rem;
+  font-family: var(--font-heading);
+  font-size: 1.5rem;
   font-weight: 600;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.01em;
   color: var(--color-ink);
   margin-top: 2.25rem;
   margin-bottom: 0.75rem;
 }
 
 .prose-editorial h3 {
-  font-family: var(--font-serif);
-  font-size: 1.25rem;
+  font-family: var(--font-heading);
+  font-size: 1.2rem;
   font-weight: 600;
   color: var(--color-ink);
   margin-top: 1.75rem;
