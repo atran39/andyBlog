@@ -5,6 +5,7 @@ import StatusStrip from '../components/StatusStrip.astro';
 import TimelineScrubber from '../components/TimelineScrubber.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { getUnifiedFeed, parseTimelineJump } from '../lib/feed-service';
+import { formatDayHeading, getDayKey } from '../lib/format';
 import type { FeedCategory } from '../lib/types';
 
 // Edge-cache rendered stream for 2 minutes on Vercel CDN
@@ -78,8 +79,16 @@ const showSortToggle =
   activeCategory === 'movies' ||
   activeCategory === 'books';
 
-const showYearDividers = activeSort === 'recent';
+const showChronologicalGroups = activeSort === 'recent';
+const dayItemCounts = new Map<string, number>();
+if (showChronologicalGroups) {
+  for (const item of feed.items) {
+    const dk = getDayKey(item.occurredAt);
+    if (dk) dayItemCounts.set(dk, (dayItemCounts.get(dk) ?? 0) + 1);
+  }
+}
 let prevRenderedYear: number | null = null;
+let prevRenderedDayKey: string | null = null;
 ---
 
 <BaseLayout>
@@ -163,27 +172,68 @@ let prevRenderedYear: number | null = null;
         </a>
       </div>
     ) : (
-      feed.items.map((item) => {
-        const itemYear = new Date(item.occurredAt).getUTCFullYear();
-        const renderDivider =
-          showYearDividers &&
+      feed.items.map((item, idx) => {
+        const heading = showChronologicalGroups
+          ? formatDayHeading(item.occurredAt)
+          : null;
+        const renderYearDivider =
+          Boolean(heading) &&
           prevRenderedYear !== null &&
-          itemYear !== prevRenderedYear;
-        prevRenderedYear = itemYear;
+          heading!.year !== prevRenderedYear;
+        const renderDayHeader =
+          Boolean(heading) &&
+          Boolean(heading!.dayKey) &&
+          heading!.dayKey !== prevRenderedDayKey;
+
+        if (heading) {
+          prevRenderedYear = heading.year;
+          prevRenderedDayKey = heading.dayKey;
+        }
+        const dayCount = heading ? (dayItemCounts.get(heading.dayKey) ?? 1) : 0;
 
         return (
           <>
-            {renderDivider && (
+            {renderYearDivider && heading && (
               <div
                 data-auto-year-divider="true"
-                class="flex items-center gap-3 py-2"
-                aria-label={`Year ${itemYear}`}
+                class="flex items-center gap-3 pt-4 pb-1"
+                aria-label={`Year ${heading.year}`}
               >
                 <span class="h-px flex-1 bg-hairline"></span>
                 <span class="font-display text-xs uppercase tracking-[0.12em] text-muted">
-                  {itemYear}
+                  {heading.year}
                 </span>
                 <span class="h-px flex-1 bg-hairline"></span>
+              </div>
+            )}
+            {renderDayHeader && heading && (
+              <div
+                data-auto-day-header="true"
+                data-day-key={heading.dayKey}
+                class:list={[
+                  'flex items-center gap-2.5 pb-0.5',
+                  idx === 0 || renderYearDivider ? 'pt-1' : 'pt-5',
+                ]}
+              >
+                <span
+                  aria-hidden="true"
+                  class:list={[
+                    'h-3.5 w-[3px] rounded-full shrink-0',
+                    heading.isToday ? 'bg-accent' : 'bg-ink/60',
+                  ]}
+                ></span>
+                <h2 class="font-heading text-xs sm:text-[13px] font-semibold uppercase tracking-[0.07em] text-ink whitespace-nowrap">
+                  {heading.primary}
+                </h2>
+                {heading.secondary && (
+                  <span class="font-mono text-[11px] text-muted whitespace-nowrap">
+                    · {heading.secondary}
+                  </span>
+                )}
+                <span class="h-px flex-1 bg-hairline/80"></span>
+                <span class="font-mono text-[10px] text-muted/85 whitespace-nowrap">
+                  {dayCount} {dayCount === 1 ? 'entry' : 'entries'}
+                </span>
               </div>
             )}
             <FeedCard item={item} />
@@ -233,6 +283,8 @@ let prevRenderedYear: number | null = null;
 </BaseLayout>
 
 <script>
+  import { formatDayHeading, getDayKey } from '../lib/format';
+
   const feedList = document.getElementById('feed-list');
   const loadMoreWrap = document.getElementById('load-more-wrap');
   const loadMoreBtn = document.getElementById('load-more-btn') as HTMLAnchorElement | null;
@@ -241,41 +293,94 @@ let prevRenderedYear: number | null = null;
   const loadNewerBtn = document.getElementById('load-newer-btn') as HTMLButtonElement | null;
   const backToLatestBtn = document.getElementById('back-to-latest-btn') as HTMLButtonElement | null;
 
-  function ensureYearDividers() {
+  function ensureDayAndYearDividers() {
     if (!feedList || feedList.dataset.sort !== 'recent') return;
     // Remove previously auto-inserted dividers before recomputing cleanly
     feedList
-      .querySelectorAll('[data-auto-year-divider]')
+      .querySelectorAll('[data-auto-year-divider], [data-auto-day-header]')
       .forEach((el) => el.remove());
 
     const cards = Array.from(feedList.querySelectorAll<HTMLElement>(':scope > article'));
-    let prevYear: number | null = null;
+    const now = new Date();
 
+    // First pass: count cards per dayKey so merged infinite-scroll days show accurate counts
+    const dayCounts = new Map<string, number>();
+    const cardDates: Array<{ card: HTMLElement; iso: string; dayKey: string }> = [];
     for (const card of cards) {
       const timeEl = card.querySelector<HTMLTimeElement>('time[datetime]');
-      const dt = timeEl?.getAttribute('datetime');
-      if (!dt) continue;
-      const yr = new Date(dt).getUTCFullYear();
-      if (!Number.isFinite(yr)) continue;
+      const iso = timeEl?.getAttribute('datetime') ?? '';
+      const dayKey = iso ? getDayKey(iso) : '';
+      if (dayKey) {
+        dayCounts.set(dayKey, (dayCounts.get(dayKey) ?? 0) + 1);
+      }
+      cardDates.push({ card, iso, dayKey });
+    }
 
-      if (prevYear !== null && yr !== prevYear) {
+    let prevYear: number | null = null;
+    let prevDayKey: string | null = null;
+
+    cardDates.forEach(({ card, iso, dayKey }, idx) => {
+      if (!iso || !dayKey) return;
+      const heading = formatDayHeading(iso, now);
+      const isNewYear = prevYear !== null && heading.year !== prevYear;
+      const isNewDay = dayKey !== prevDayKey;
+
+      if (isNewYear) {
         const divider = document.createElement('div');
         divider.dataset.autoYearDivider = 'true';
-        divider.className = 'flex items-center gap-3 py-2';
-        divider.setAttribute('aria-label', `Year ${yr}`);
+        divider.className = 'flex items-center gap-3 pt-4 pb-1';
+        divider.setAttribute('aria-label', `Year ${heading.year}`);
         divider.innerHTML = `
           <span class="h-px flex-1 bg-hairline"></span>
-          <span class="font-display text-xs uppercase tracking-[0.12em] text-muted">${yr}</span>
+          <span class="font-display text-xs uppercase tracking-[0.12em] text-muted">${heading.year}</span>
           <span class="h-px flex-1 bg-hairline"></span>
         `;
         card.before(divider);
       }
-      prevYear = yr;
-    }
+
+      if (isNewDay) {
+        const count = dayCounts.get(dayKey) ?? 1;
+        const header = document.createElement('div');
+        header.dataset.autoDayHeader = 'true';
+        header.dataset.dayKey = dayKey;
+        header.className = `flex items-center gap-2.5 pb-0.5 ${idx === 0 || isNewYear ? 'pt-1' : 'pt-5'}`;
+
+        const tick = document.createElement('span');
+        tick.setAttribute('aria-hidden', 'true');
+        tick.className = `h-3.5 w-[3px] rounded-full shrink-0 ${heading.isToday ? 'bg-accent' : 'bg-ink/60'}`;
+        header.appendChild(tick);
+
+        const h2 = document.createElement('h2');
+        h2.className = 'font-heading text-xs sm:text-[13px] font-semibold uppercase tracking-[0.07em] text-ink whitespace-nowrap';
+        h2.textContent = heading.primary;
+        header.appendChild(h2);
+
+        if (heading.secondary) {
+          const sec = document.createElement('span');
+          sec.className = 'font-mono text-[11px] text-muted whitespace-nowrap';
+          sec.textContent = `· ${heading.secondary}`;
+          header.appendChild(sec);
+        }
+
+        const rule = document.createElement('span');
+        rule.className = 'h-px flex-1 bg-hairline/80';
+        header.appendChild(rule);
+
+        const badge = document.createElement('span');
+        badge.className = 'font-mono text-[10px] text-muted/85 whitespace-nowrap';
+        badge.textContent = `${count} ${count === 1 ? 'entry' : 'entries'}`;
+        header.appendChild(badge);
+
+        card.before(header);
+      }
+
+      prevYear = heading.year;
+      prevDayKey = dayKey;
+    });
   }
 
   function rehydrateFeedWidgets() {
-    ensureYearDividers();
+    ensureDayAndYearDividers();
     const win = window as unknown as Record<string, unknown>;
     if (typeof win.__initWorkoutMaps === 'function') {
       (win.__initWorkoutMaps as () => void)();
@@ -431,7 +536,7 @@ let prevRenderedYear: number | null = null;
         const template = document.createElement('template');
         template.innerHTML = html.trim();
         feedList.prepend(template.content);
-        ensureYearDividers();
+        ensureDayAndYearDividers();
 
         // Preserve exact visual scroll position on the previously topmost card
         if (anchorEl) {
