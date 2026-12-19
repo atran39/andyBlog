@@ -335,11 +335,16 @@ let prevRenderedYear: number | null = null;
       const nextUrl = urlParams.toString() ? `/?${urlParams.toString()}` : '/';
       window.history.replaceState({}, '', nextUrl);
 
-      // Scroll smoothly to top of feed stream
-      const topTarget = (jumpBanner && !jumpBanner.classList.contains('hidden') ? jumpBanner : feedList)
-        .getBoundingClientRect().top + window.scrollY - 84;
-      window.scrollTo({ top: Math.max(0, topTarget), behavior: 'smooth' });
+      // Scroll smoothly to top of page (when returning to latest) or feed stream
+      if (!token) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        const topTarget = (jumpBanner && !jumpBanner.classList.contains('hidden') ? jumpBanner : feedList)
+          .getBoundingClientRect().top + window.scrollY - 84;
+        window.scrollTo({ top: Math.max(0, topTarget), behavior: 'smooth' });
+      }
 
+      updateTopBtn();
       rehydrateFeedWidgets();
     } finally {
       feedList.classList.remove('opacity-45');
@@ -463,22 +468,38 @@ let prevRenderedYear: number | null = null;
     }
   });
 
-  // Floating Back to Top button
+  // Floating Back to Top button (returns to Latest if jumped into the past)
   const topBtn = document.getElementById('back-to-top-btn');
+  function isInPastView(): boolean {
+    return Boolean(
+      loadMoreBtn?.dataset.at ||
+        (jumpBanner && !jumpBanner.classList.contains('hidden')),
+    );
+  }
+
   function updateTopBtn() {
     if (!topBtn) return;
-    const show = window.scrollY > 420;
+    const inPast = isInPastView();
+    const show = window.scrollY > 420 || inPast;
     topBtn.classList.toggle('opacity-0', !show);
     topBtn.classList.toggle('pointer-events-none', !show);
     topBtn.classList.toggle('translate-y-2', !show);
     topBtn.classList.toggle('opacity-100', show);
     topBtn.classList.toggle('translate-y-0', show);
+    const labelSpan = topBtn.querySelector('span:last-child');
+    if (labelSpan) {
+      labelSpan.textContent = inPast ? 'Latest' : 'Top';
+    }
   }
 
   window.addEventListener('scroll', updateTopBtn, { passive: true });
   updateTopBtn();
 
   topBtn?.addEventListener('click', () => {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (isInPastView()) {
+      jumpToDate(null, null);
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   });
 </script>
