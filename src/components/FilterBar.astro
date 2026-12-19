@@ -21,7 +21,7 @@ const baseFilters: Array<{
   { key: 'social', label: 'Social', dotClass: 'bg-sky-500' },
 ];
 
-// Automatically show Phase 2 pills as soon as Food (Beli) or Books (Goodreads) rows exist
+// Show Food (Beli) and Books (Hardcover) pills automatically when items exist
 if (counts.food > 0) {
   baseFilters.push({ key: 'food', label: 'Food', dotClass: 'bg-rose-500' });
 }

@@ -36,7 +36,7 @@ if (isAuthed) {
     <section class="mx-auto max-w-md rounded-2xl border border-hairline bg-surface p-6 shadow-xs">
       <h1 class="font-serif text-2xl font-medium text-ink">Admin Sign In</h1>
       <p class="mt-1 text-xs text-muted">
-        Enter your <code class="font-mono bg-stone-100 px-1 py-0.5 rounded">ADMIN_SECRET</code> to upload workout photos, log Beli spots, or import Goodreads CSVs.
+        Enter your <code class="font-mono bg-stone-100 px-1 py-0.5 rounded">ADMIN_SECRET</code> to upload workout photos or log Beli spots.
       </p>
 
       <form id="login-form" class="mt-5 space-y-3">
@@ -70,7 +70,7 @@ if (isAuthed) {
         <div>
           <h1 class="font-serif text-2xl font-medium text-ink">Feed Admin</h1>
           <p class="text-xs text-muted">
-            Attach workout photos / Aura cards, add Beli spots, or import Goodreads.
+            Attach workout photos / Aura cards, add Beli spots, or trigger a manual sync.
           </p>
         </div>
         <div class="flex items-center gap-2">
@@ -324,41 +324,6 @@ if (isAuthed) {
           </div>
         </form>
       </section>
-
-      <!-- Panel 3: Goodreads CSV Importer -->
-      <section class="rounded-2xl border border-hairline bg-surface p-5 space-y-4">
-        <div>
-          <span class="rounded-md bg-indigo-50 border border-indigo-200/70 px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-indigo-700">
-            Goodreads · Books
-          </span>
-          <h2 class="mt-1.5 font-serif text-xl font-medium text-ink">
-            Import Goodreads Library CSV
-          </h2>
-          <p class="text-xs text-muted">
-            Export from Goodreads (<span class="font-mono">My Books → Import &amp; Export → Export Library</span>) and upload here. Imports your <span class="font-mono">read</span> and <span class="font-mono">currently-reading</span> shelves cleanly without duplicates.
-          </p>
-        </div>
-
-        <form id="goodreads-form" class="space-y-3">
-          <input
-            id="goodreads-file"
-            name="file"
-            type="file"
-            accept=".csv,text/csv"
-            required
-            class="w-full rounded-lg border border-hairline bg-paper px-3 py-1.5 text-xs text-muted file:mr-3 file:rounded-md file:border-0 file:bg-ink file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-white"
-          />
-          <div class="flex items-center gap-3">
-            <button
-              type="submit"
-              class="rounded-lg bg-ink px-4 py-2 text-xs font-medium text-white hover:opacity-90 transition-opacity cursor-pointer"
-            >
-              Import Books
-            </button>
-            <span id="goodreads-msg" class="text-xs text-muted"></span>
-          </div>
-        </form>
-      </section>
     </div>
   )}
 </BaseLayout>
@@ -497,29 +462,6 @@ if (isAuthed) {
         beliForm.reset();
       } else if (msg) {
         msg.textContent = data.error || `Failed to add restaurant (HTTP ${res.status}).`;
-      }
-    } catch (err) {
-      if (msg) msg.textContent = err instanceof Error ? err.message : 'Network error.';
-    }
-  });
-
-  const goodreadsForm = document.getElementById('goodreads-form') as HTMLFormElement | null;
-  goodreadsForm?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const msg = document.getElementById('goodreads-msg');
-    if (msg) msg.textContent = 'Importing CSV...';
-    try {
-      const res = await fetch('/api/admin/goodreads-import', {
-        method: 'POST',
-        credentials: 'same-origin',
-        body: new FormData(goodreadsForm),
-      });
-      const data = await parseResponse(res);
-      if (res.ok && data.ok) {
-        if (msg) msg.textContent = `Imported ${data.importedCount} books into your stream!`;
-        goodreadsForm.reset();
-      } else if (msg) {
-        msg.textContent = data.error || `Import failed (HTTP ${res.status}).`;
       }
     } catch (err) {
       if (msg) msg.textContent = err instanceof Error ? err.message : 'Network error.';

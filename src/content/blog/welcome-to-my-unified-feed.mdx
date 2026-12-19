@@ -5,7 +5,7 @@ pubDate: 2026-12-18T14:30:00Z
 tags: ["meta", "indieweb", "design"]
 ---
 
-For the past few years, the things I make and log have been scattered across half a dozen apps: workouts on **Garmin Connect**, **Intervals.icu**, and **Strava**, movies on **Letterboxd**, music through **Apple Music** and **Last.fm**, restaurants on **Beli**, books on **Goodreads**, and quick thoughts on **Bluesky** and **X**.
+For the past few years, the things I make and log have been scattered across half a dozen apps: workouts on **Garmin Connect** and **Intervals.icu**, movies on **Letterboxd**, music through **Apple Music** and **ListenBrainz**, books on **Hardcover**, restaurants on **Beli**, and quick thoughts on **Bluesky**.
 
 This site pulls everything back into one calm, chronological stream that I actually own.
 
@@ -13,7 +13,6 @@ This site pulls everything back into one calm, chronological stream that I actua
 
 * **Astro + Vercel** renders the site fast and hosts a small sync endpoint.
 * **Supabase Postgres** stores normalized feed items, daily recovery metrics, and encrypted OAuth tokens.
-* **Intervals.icu + Strava** pairs raw Garmin GPS tracks and training metrics with workout photos.
-* **Last.fm** groups my Apple Music listens into per-album and per-artist blocks so individual song scrobbles never drown out the rest of the stream.
-
-Next up in Phase 2: wiring up a quick-add flow for **Beli** spots and **Goodreads** shelves so every recommendation lives right here too.
+* **Intervals.icu** pairs raw Garmin GPS tracks and training metrics with workout photos uploaded via `/admin`.
+* **ListenBrainz** groups my Apple Music listens into per-album and per-artist blocks so individual song scrobbles never drown out the rest of the stream.
+* **Hardcover** and **Letterboxd** automatically pull in my reading and film logs, while `/admin` lets me drop in **Beli** restaurant spots anytime.

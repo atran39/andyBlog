@@ -11,7 +11,7 @@
 create table if not exists public.feed_items (
   id bigint generated always as identity primary key,
   source text not null check (
-    source in ('listenbrainz', 'lastfm', 'letterboxd', 'intervals', 'bluesky', 'x', 'beli', 'goodreads', 'hardcover')
+    source in ('listenbrainz', 'lastfm', 'letterboxd', 'intervals', 'bluesky', 'x', 'beli', 'hardcover')
   ),
   external_id text not null,
   category text not null check (

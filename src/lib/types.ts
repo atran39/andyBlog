@@ -7,7 +7,6 @@ export type FeedSource =
   | 'bluesky'
   | 'x'
   | 'beli'
-  | 'goodreads'
   | 'hardcover';
 
 export type FeedCategory =
