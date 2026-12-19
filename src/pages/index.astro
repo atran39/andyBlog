@@ -249,7 +249,7 @@ let prevRenderedYear: number | null = null;
     class="fixed bottom-5 right-5 z-30 inline-flex items-center gap-1.5 rounded-full border border-ink/15 bg-ink px-3.5 py-2 font-mono text-xs font-medium text-white shadow-md hover:bg-accent hover:border-accent transition-all duration-200 opacity-0 pointer-events-none translate-y-2 cursor-pointer"
   >
     <span aria-hidden="true">↑</span>
-    <span>Top</span>
+    <span id="back-to-top-label">Top</span>
   </button>
 </BaseLayout>
 
@@ -624,10 +624,6 @@ let prevRenderedYear: number | null = null;
     topBtn.classList.toggle('translate-y-2', !show);
     topBtn.classList.toggle('opacity-100', show);
     topBtn.classList.toggle('translate-y-0', show);
-    const labelSpan = topBtn.querySelector('span:last-child');
-    if (labelSpan) {
-      labelSpan.textContent = inPast ? 'Latest' : 'Top';
-    }
   }
 
   window.addEventListener('scroll', updateTopBtn, { passive: true });
