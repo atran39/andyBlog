@@ -1,0 +1,300 @@
+---
+import type { TimelineRange } from '../lib/feed-service';
+import type { FeedCategory } from '../lib/types';
+
+interface Props {
+  range: TimelineRange | null;
+  activeCategory: FeedCategory | 'all';
+  activeAt: string | null;
+}
+
+const { range, activeCategory, activeAt } = Astro.props;
+
+// Build an ordered list of months from newest -> oldest for smooth continuous scrubbing
+const months: Array<{ token: string; label: string; year: number; month: number }> = [];
+if (range) {
+  const maxD = new Date(range.maxIso);
+  const minD = new Date(range.minIso);
+  let y = maxD.getUTCFullYear();
+  let m = maxD.getUTCMonth() + 1; // 1..12
+  const minY = minD.getUTCFullYear();
+  const minM = minD.getUTCMonth() + 1;
+
+  const fmt = new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+
+  while (y > minY || (y === minY && m >= minM)) {
+    const token = `${y}-${String(m).padStart(2, '0')}`;
+    const label = fmt.format(new Date(Date.UTC(y, m - 1, 15)));
+    months.push({ token, label, year: y, month: m });
+    m--;
+    if (m === 0) {
+      m = 12;
+      y--;
+    }
+    if (months.length > 240) break;
+  }
+}
+
+// Compute vertical % positions for each year tick along the track
+const yearMarkers: Array<{ year: number; pct: number; token: string }> = [];
+if (months.length > 1) {
+  const seen = new Set<number>();
+  months.forEach((entry, idx) => {
+    if (!seen.has(entry.year)) {
+      seen.add(entry.year);
+      yearMarkers.push({
+        year: entry.year,
+        pct: (idx / (months.length - 1)) * 100,
+        token: entry.token,
+      });
+    }
+  });
+}
+
+// Determine initial active index from URL `?at=...`
+let initialPct = 0;
+if (activeAt && months.length > 1) {
+  const foundIdx = months.findIndex(
+    (entry) =>
+      entry.token === activeAt || String(entry.year) === activeAt,
+  );
+  if (foundIdx >= 0) {
+    initialPct = (foundIdx / (months.length - 1)) * 100;
+  }
+}
+
+const baseCategoryParam =
+  activeCategory !== 'all' ? `category=${encodeURIComponent(activeCategory)}` : '';
+---
+
+{months.length > 1 && (
+  <aside
+    id="timeline-scrubber"
+    aria-label="Date timeline scrubber"
+    data-months={JSON.stringify(months)}
+    data-base-category={baseCategoryParam}
+    data-initial-pct={initialPct.toFixed(2)}
+    class="fixed right-2 sm:right-4 lg:right-6 top-1/2 -translate-y-1/2 z-30 select-none touch-none"
+  >
+    <div class="relative flex items-center">
+      <!-- Floating NACT hi-iro date callout bubble (tracks pointer during scrub) -->
+      <div
+        id="scrubber-tooltip"
+        style={`top: ${initialPct}%;`}
+        class="pointer-events-none absolute right-12 sm:right-14 -translate-y-1/2 whitespace-nowrap rounded-lg bg-ink px-2.5 py-1 font-mono text-[11px] font-medium text-white shadow-md border border-white/10 opacity-0 scale-95 transition-opacity duration-150 flex items-center gap-1.5"
+      >
+        <span class="h-1.5 w-1.5 rounded-full bg-accent"></span>
+        <span id="scrubber-tooltip-label">{months[0]?.label}</span>
+      </div>
+
+      <!-- Interactive vertical timeline track -->
+      <div
+        id="scrubber-track"
+        role="slider"
+        tabindex="0"
+        aria-label="Jump to date in timeline"
+        aria-valuemin={0}
+        aria-valuemax={months.length - 1}
+        aria-valuenow={0}
+        class="relative h-[52vh] min-h-[240px] max-h-[420px] w-11 sm:w-13 cursor-pointer flex items-center justify-end pr-1.5"
+      >
+        <!-- Vertical architectural hairline spine -->
+        <div class="pointer-events-none absolute right-2 top-0 bottom-0 w-px bg-hairline"></div>
+
+        <!-- Year ticks & labels -->
+        {yearMarkers.map((ym) => (
+          <div
+            style={`top: ${ym.pct}%;`}
+            class="pointer-events-none absolute right-0 -translate-y-1/2 flex items-center gap-1.5"
+          >
+            <span class="font-mono text-[10px] font-medium text-muted/85 bg-paper/85 px-1 rounded">
+              {ym.year}
+            </span>
+            <span class="h-px w-2.5 bg-muted/60 mr-1"></span>
+          </div>
+        ))}
+
+        <!-- Active hi-iro scarlet indicator dot (tracks scroll + hover/drag) -->
+        <div
+          id="scrubber-thumb"
+          style={`top: ${initialPct}%;`}
+          class="pointer-events-none absolute right-[5px] -translate-y-1/2 h-2.5 w-2.5 rounded-full bg-accent ring-4 ring-accent/20 shadow-xs transition-[top] duration-150"
+        ></div>
+      </div>
+    </div>
+  </aside>
+)}
+
+<script>
+  interface MonthEntry {
+    token: string;
+    label: string;
+    year: number;
+    month: number;
+  }
+
+  const root = document.getElementById('timeline-scrubber');
+  const track = document.getElementById('scrubber-track');
+  const thumb = document.getElementById('scrubber-thumb');
+  const tooltip = document.getElementById('scrubber-tooltip');
+  const tooltipLabel = document.getElementById('scrubber-tooltip-label');
+
+  if (root && track && thumb && tooltip && tooltipLabel) {
+    let months: MonthEntry[] = [];
+    try {
+      months = JSON.parse(root.dataset.months || '[]');
+    } catch {
+      months = [];
+    }
+
+    const baseCategory = root.dataset.baseCategory || '';
+    let isDragging = false;
+    let isHovering = false;
+    let activeIdx = 0;
+
+    function clampRatio(clientY: number): number {
+      const rect = track!.getBoundingClientRect();
+      if (rect.height <= 0) return 0;
+      return Math.min(1, Math.max(0, (clientY - rect.top) / rect.height));
+    }
+
+    function setVisual(ratio: number, showBubble: boolean, smooth = false) {
+      if (months.length === 0) return;
+      const pct = ratio * 100;
+      const idx = Math.min(
+        months.length - 1,
+        Math.max(0, Math.round(ratio * (months.length - 1))),
+      );
+      activeIdx = idx;
+
+      thumb!.style.transitionDuration = smooth ? '150ms' : '0ms';
+      thumb!.style.top = `${pct}%`;
+      tooltip!.style.top = `${pct}%`;
+      tooltipLabel!.textContent = idx === 0 ? `Latest · ${months[0].label}` : months[idx].label;
+      track!.setAttribute('aria-valuenow', String(idx));
+      track!.setAttribute('aria-valuetext', months[idx].label);
+
+      tooltip!.classList.toggle('opacity-100', showBubble);
+      tooltip!.classList.toggle('scale-100', showBubble);
+      tooltip!.classList.toggle('opacity-0', !showBubble);
+      tooltip!.classList.toggle('scale-95', !showBubble);
+    }
+
+    function navigateToIndex(idx: number) {
+      const entry = months[idx];
+      if (!entry) return;
+      const params = new URLSearchParams(baseCategory);
+      if (idx > 0) {
+        params.set('at', entry.token);
+      }
+      const qs = params.toString();
+      window.location.href = qs ? `/?${qs}` : '/';
+    }
+
+    // Hover preview on desktop
+    track.addEventListener('pointerenter', (e) => {
+      if (e.pointerType === 'mouse') {
+        isHovering = true;
+        setVisual(clampRatio(e.clientY), true, false);
+      }
+    });
+
+    track.addEventListener('pointermove', (e) => {
+      if (isDragging || (isHovering && e.pointerType === 'mouse')) {
+        setVisual(clampRatio(e.clientY), true, false);
+      }
+    });
+
+    track.addEventListener('pointerleave', () => {
+      if (!isDragging) {
+        isHovering = false;
+        tooltip.classList.add('opacity-0', 'scale-95');
+        tooltip.classList.remove('opacity-100', 'scale-100');
+        syncFromScroll();
+      }
+    });
+
+    // Click or drag-and-release (works on desktop mouse + iPhone touch!)
+    track.addEventListener('pointerdown', (e) => {
+      isDragging = true;
+      track.setPointerCapture(e.pointerId);
+      setVisual(clampRatio(e.clientY), true, false);
+    });
+
+    track.addEventListener('pointerup', (e) => {
+      if (!isDragging) return;
+      isDragging = false;
+      const ratio = clampRatio(e.clientY);
+      setVisual(ratio, true, false);
+      navigateToIndex(activeIdx);
+    });
+
+    track.addEventListener('pointercancel', () => {
+      isDragging = false;
+      tooltip.classList.add('opacity-0', 'scale-95');
+      tooltip.classList.remove('opacity-100', 'scale-100');
+    });
+
+    // Keyboard accessibility (ArrowUp / ArrowDown + Enter)
+    track.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        const next = Math.min(months.length - 1, activeIdx + 1);
+        setVisual(next / Math.max(1, months.length - 1), true, true);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        const prev = Math.max(0, activeIdx - 1);
+        setVisual(prev / Math.max(1, months.length - 1), true, true);
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        navigateToIndex(activeIdx);
+      }
+    });
+
+    // Live scroll-spy: highlight the month of the topmost visible card in the stream
+    function syncFromScroll() {
+      if (isDragging || isHovering || months.length < 2) return;
+      const times = document.querySelectorAll<HTMLTimeElement>('#feed-list article time[datetime]');
+      let bestDatetime: string | null = null;
+      for (const el of times) {
+        const rect = el.getBoundingClientRect();
+        if (rect.top >= 70) {
+          bestDatetime = el.getAttribute('datetime');
+          break;
+        }
+      }
+      if (!bestDatetime && times.length > 0) {
+        bestDatetime = times[times.length - 1].getAttribute('datetime');
+      }
+      if (!bestDatetime) return;
+
+      const d = new Date(bestDatetime);
+      if (Number.isNaN(d.getTime())) return;
+      const token = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+      const idx = months.findIndex((m) => m.token === token);
+      if (idx >= 0) {
+        const ratio = idx / (months.length - 1);
+        setVisual(ratio, false, true);
+      }
+    }
+
+    let scrollRaf = 0;
+    window.addEventListener(
+      'scroll',
+      () => {
+        if (scrollRaf) return;
+        scrollRaf = requestAnimationFrame(() => {
+          scrollRaf = 0;
+          syncFromScroll();
+        });
+      },
+      { passive: true },
+    );
+
+    syncFromScroll();
+  }
+</script>

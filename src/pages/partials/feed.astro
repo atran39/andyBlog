@@ -31,11 +31,7 @@ const activeSort: 'recent' | 'top' =
     ? 'top'
     : 'recent';
 
-const rawYear = Number(Astro.url.searchParams.get('year') ?? '');
-const activeYear =
-  Number.isInteger(rawYear) && rawYear >= 1990 && rawYear <= 2100
-    ? rawYear
-    : null;
+const rawAt = Astro.url.searchParams.get('at') ?? null;
 
 const rawOffset = Number(Astro.url.searchParams.get('offset') ?? '0');
 const offset = Number.isFinite(rawOffset) ? Math.max(0, Math.floor(rawOffset)) : 0;
@@ -48,7 +44,7 @@ const limit = Number.isFinite(rawLimit)
 const feed = await getUnifiedFeed({
   category: activeCategory,
   sort: activeSort,
-  year: activeYear,
+  at: rawAt,
   offset,
   limit,
 });

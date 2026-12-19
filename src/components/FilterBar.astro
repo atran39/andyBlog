@@ -3,12 +3,10 @@ import type { FeedCategory } from '../lib/types';
 
 interface Props {
   activeCategory: FeedCategory | 'all';
-  activeYear: number | null;
-  availableYears: number[];
   counts: Record<FeedCategory | 'all', number>;
 }
 
-const { activeCategory, activeYear, availableYears, counts } = Astro.props;
+const { activeCategory, counts } = Astro.props;
 
 const baseFilters: Array<{
   key: FeedCategory | 'all';
@@ -30,25 +28,16 @@ if (counts.food > 0 || activeCategory === 'food') {
 if (counts.books > 0 || activeCategory === 'books') {
   baseFilters.push({ key: 'books', label: 'Books', dotClass: 'bg-indigo-500' });
 }
-
-function buildHref(category: FeedCategory | 'all', year: number | null): string {
-  const params = new URLSearchParams();
-  if (category !== 'all') params.set('category', category);
-  if (year) params.set('year', String(year));
-  const qs = params.toString();
-  return qs ? `/?${qs}` : '/';
-}
 ---
 
 <nav
-  aria-label="Filter stream by category and year"
-  class="sticky top-0 z-20 -mx-4 px-4 sm:-mx-6 sm:px-6 py-3 mb-6 bg-paper/92 backdrop-blur-md border-b border-hairline/75 space-y-2"
+  aria-label="Filter stream by category"
+  class="sticky top-0 z-20 -mx-4 px-4 sm:-mx-6 sm:px-6 py-3 mb-6 bg-paper/92 backdrop-blur-md border-b border-hairline/75"
 >
-  <!-- Category pills -->
   <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
     {baseFilters.map((f) => {
       const isActive = activeCategory === f.key;
-      const href = buildHref(f.key, activeYear);
+      const href = f.key === 'all' ? '/' : `/?category=${f.key}`;
       const count = counts[f.key] ?? 0;
 
       return (
@@ -82,40 +71,4 @@ function buildHref(category: FeedCategory | 'all', year: number | null): string 
       );
     })}
   </div>
-
-  <!-- Year snap bar -->
-  {availableYears.length > 1 && (
-    <div class="flex items-center gap-1 overflow-x-auto no-scrollbar pt-0.5 text-[11px]">
-      <span class="font-mono text-[10px] uppercase tracking-wider text-muted/75 mr-1 shrink-0">
-        Year
-      </span>
-      <a
-        href={buildHref(activeCategory, null)}
-        class:list={[
-          'rounded-md px-2 py-0.5 font-mono transition-colors whitespace-nowrap',
-          activeYear === null
-            ? 'bg-ink text-white font-medium'
-            : 'text-muted hover:text-ink hover:bg-stone-200/60',
-        ]}
-      >
-        All
-      </a>
-      {availableYears.map((yr) => {
-        const isYrActive = activeYear === yr;
-        return (
-          <a
-            href={buildHref(activeCategory, yr)}
-            class:list={[
-              'rounded-md px-2 py-0.5 font-mono transition-colors whitespace-nowrap',
-              isYrActive
-                ? 'bg-ink text-white font-medium'
-                : 'text-muted hover:text-ink hover:bg-stone-200/60',
-            ]}
-          >
-            {yr}
-          </a>
-        );
-      })}
-    </div>
-  )}
 </nav>

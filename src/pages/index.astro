@@ -2,8 +2,9 @@
 import FeedCard from '../components/FeedCard.astro';
 import FilterBar from '../components/FilterBar.astro';
 import StatusStrip from '../components/StatusStrip.astro';
+import TimelineScrubber from '../components/TimelineScrubber.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { getUnifiedFeed } from '../lib/feed-service';
+import { getUnifiedFeed, parseTimelineJump } from '../lib/feed-service';
 import type { FeedCategory } from '../lib/types';
 
 // Edge-cache rendered stream for 2 minutes on Vercel CDN
@@ -38,11 +39,10 @@ const activeSort: 'recent' | 'top' =
     ? 'top'
     : 'recent';
 
-const rawYear = Number(Astro.url.searchParams.get('year') ?? '');
-const activeYear =
-  Number.isInteger(rawYear) && rawYear >= 1990 && rawYear <= 2100
-    ? rawYear
-    : null;
+// Support both ?at=YYYY-MM (timeline scrubber) and legacy ?year=YYYY
+const rawAtParam =
+  Astro.url.searchParams.get('at') ?? Astro.url.searchParams.get('year');
+const jump = parseTimelineJump(rawAtParam);
 
 const rawLimit = Number(Astro.url.searchParams.get('limit') ?? '20');
 const limit = Number.isFinite(rawLimit)
@@ -52,7 +52,7 @@ const limit = Number.isFinite(rawLimit)
 const feed = await getUnifiedFeed({
   category: activeCategory,
   sort: activeSort,
-  year: activeYear,
+  at: jump.token,
   limit,
 });
 const hasMore = feed.hasMore;
@@ -60,7 +60,7 @@ const nextLimit = Math.min(limit + 20, 100);
 const nextParams = new URLSearchParams();
 if (activeCategory !== 'all') nextParams.set('category', activeCategory);
 if (activeSort === 'top') nextParams.set('sort', 'top');
-if (activeYear) nextParams.set('year', String(activeYear));
+if (jump.token) nextParams.set('at', jump.token);
 nextParams.set('limit', String(nextLimit));
 const nextHref = `/?${nextParams.toString()}`;
 
@@ -69,15 +69,7 @@ const showSortToggle =
   activeCategory === 'movies' ||
   activeCategory === 'books';
 
-const sortRecentParams = new URLSearchParams({ category: activeCategory });
-if (activeYear) sortRecentParams.set('year', String(activeYear));
-const sortTopParams = new URLSearchParams({
-  category: activeCategory,
-  sort: 'top',
-});
-if (activeYear) sortTopParams.set('year', String(activeYear));
-
-const showYearDividers = activeSort === 'recent' && activeYear === null;
+const showYearDividers = activeSort === 'recent';
 let prevRenderedYear: number | null = null;
 ---
 
@@ -94,26 +86,21 @@ let prevRenderedYear: number | null = null;
 
   <FilterBar
     activeCategory={activeCategory}
-    activeYear={activeYear}
-    availableYears={feed.availableYears}
     counts={feed.categoryCounts}
   />
 
-  {activeYear && (
+  {jump.label && (
     <div class="mb-4 flex items-center justify-between rounded-xl border border-hairline bg-surface px-3.5 py-2 text-xs">
       <div class="flex items-center gap-2">
-        <span class="font-display text-xs uppercase tracking-[0.08em] text-accent">
-          {activeYear}
-        </span>
-        <span class="text-muted">
-          Showing {feed.totalCount} {feed.totalCount === 1 ? 'entry' : 'entries'} from {activeYear}
-        </span>
+        <span class="h-1.5 w-1.5 rounded-full bg-accent"></span>
+        <span class="font-mono font-medium text-ink">{jump.label}</span>
+        <span class="text-muted">and earlier</span>
       </div>
       <a
         href={activeCategory === 'all' ? '/' : `/?category=${activeCategory}`}
-        class="font-mono text-[11px] text-muted hover:text-accent transition-colors"
+        class="font-mono text-[11px] text-accent hover:text-accent-dark transition-colors"
       >
-        Clear year ×
+        Back to latest ×
       </a>
     </div>
   )}
@@ -129,7 +116,7 @@ let prevRenderedYear: number | null = null;
       </span>
       <div class="inline-flex rounded-full border border-hairline bg-surface p-0.5">
         <a
-          href={`/?${sortRecentParams.toString()}`}
+          href={`/?category=${activeCategory}`}
           class:list={[
             'rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors',
             activeSort === 'recent'
@@ -140,7 +127,7 @@ let prevRenderedYear: number | null = null;
           Recent
         </a>
         <a
-          href={`/?${sortTopParams.toString()}`}
+          href={`/?category=${activeCategory}&sort=top`}
           class:list={[
             'rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors',
             activeSort === 'top'
@@ -158,15 +145,15 @@ let prevRenderedYear: number | null = null;
     <div class="rounded-2xl border border-hairline bg-surface p-10 text-center">
       <p class="font-heading text-lg font-semibold text-ink">Nothing here yet.</p>
       <p class="mt-1 text-sm text-muted">
-        {activeYear
-          ? `No entries found for ${activeYear} in this category.`
+        {jump.label
+          ? `No entries found on or before ${jump.label} in this category.`
           : 'Entries in this category will appear automatically after your next sync.'}
       </p>
       <a
-        href="/"
+        href={activeCategory === 'all' ? '/' : `/?category=${activeCategory}`}
         class="mt-4 inline-block rounded-full bg-ink px-4 py-1.5 text-xs font-medium text-white hover:opacity-85 transition-opacity"
       >
-        Back to all entries
+        Back to latest
       </a>
     </div>
   ) : (
@@ -187,8 +174,8 @@ let prevRenderedYear: number | null = null;
                 <a
                   href={
                     activeCategory === 'all'
-                      ? `/?year=${itemYear}`
-                      : `/?category=${activeCategory}&year=${itemYear}`
+                      ? `/?at=${itemYear}`
+                      : `/?category=${activeCategory}&at=${itemYear}`
                   }
                   class="font-display text-xs uppercase tracking-[0.12em] text-muted hover:text-accent transition-colors"
                 >
@@ -211,7 +198,7 @@ let prevRenderedYear: number | null = null;
         href={nextHref}
         data-category={activeCategory}
         data-sort={activeSort}
-        data-year={activeYear ?? ''}
+        data-at={jump.token ?? ''}
         data-offset={feed.nextOffset}
         data-page-size="20"
         class="inline-flex items-center gap-2 rounded-full border border-hairline bg-surface px-5 py-2 text-xs font-medium text-ink hover:border-accent hover:text-accent transition-colors shadow-2xs cursor-pointer"
@@ -219,6 +206,15 @@ let prevRenderedYear: number | null = null;
         Load older entries
       </a>
     </div>
+  )}
+
+  <!-- Right-side Amazon Photos–style vertical timeline scrubber -->
+  {activeSort === 'recent' && (
+    <TimelineScrubber
+      range={feed.timelineRange}
+      activeCategory={activeCategory}
+      activeAt={jump.token}
+    />
   )}
 
   <!-- Floating Back to Top button -->
@@ -249,7 +245,7 @@ let prevRenderedYear: number | null = null;
 
     const category = btn.dataset.category || 'all';
     const sort = btn.dataset.sort || 'recent';
-    const year = btn.dataset.year || '';
+    const at = btn.dataset.at || '';
     const offset = Number(btn.dataset.offset || '20');
     const pageSize = Number(btn.dataset.pageSize || '20');
 
@@ -260,7 +256,7 @@ let prevRenderedYear: number | null = null;
         offset: String(offset),
         limit: String(pageSize),
       });
-      if (year) params.set('year', year);
+      if (at) params.set('at', at);
 
       const res = await fetch(`/partials/feed?${params.toString()}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
