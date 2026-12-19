@@ -19,162 +19,102 @@ const baseFilters: Array<{
   key: FeedCategory | 'all';
   param: string;
   label: string;
+  dotClass?: string;
 }> = [
-  { key: 'all', param: 'all', label: 'All entries' },
-  { key: 'writing', param: 'posts', label: 'Posts' },
-  { key: 'fitness', param: 'fitness', label: 'Fitness' },
-  { key: 'movies', param: 'movies', label: 'Movies' },
-  { key: 'music', param: 'music', label: 'Music' },
-  { key: 'social', param: 'social', label: 'Social' },
+  { key: 'all', param: 'all', label: 'All' },
+  { key: 'writing', param: 'posts', label: 'Posts', dotClass: 'bg-ink' },
+  { key: 'fitness', param: 'fitness', label: 'Fitness', dotClass: 'bg-accent' },
+  { key: 'movies', param: 'movies', label: 'Movies', dotClass: 'bg-amber-500' },
+  { key: 'music', param: 'music', label: 'Music', dotClass: 'bg-emerald-500' },
+  { key: 'social', param: 'social', label: 'Social', dotClass: 'bg-sky-500' },
 ];
 
-// Include Food (Beli) and Books (Hardcover) automatically when entries exist or when selected
+// Show Food (Beli) and Books (Hardcover) pills automatically when items exist (or when active)
 if (counts.food > 0 || activeCategory === 'food') {
-  baseFilters.push({ key: 'food', param: 'food', label: 'Food (Beli)' });
+  baseFilters.push({ key: 'food', param: 'food', label: 'Food', dotClass: 'bg-rose-500' });
 }
 if (counts.books > 0 || activeCategory === 'books') {
-  baseFilters.push({ key: 'books', param: 'books', label: 'Books' });
+  baseFilters.push({ key: 'books', param: 'books', label: 'Books', dotClass: 'bg-indigo-500' });
 }
 
-const activeCount = counts[activeCategory] ?? 0;
-const isFiltered = activeCategory !== 'all' || activeSort !== 'recent';
-const activeCategoryParam =
-  activeCategory === 'writing' ? 'posts' : activeCategory;
+const activeParam = activeCategory === 'writing' ? 'posts' : activeCategory;
 ---
 
-<section
-  aria-label="Filter stream"
+<nav
+  aria-label="Filter stream by category"
   class="sticky top-0 z-20 -mx-4 px-4 sm:-mx-6 sm:px-6 py-3 mb-6 bg-paper/92 backdrop-blur-md border-b border-hairline/75"
 >
-  <form
-    id="feed-filter-form"
-    method="get"
-    action="/"
-    class="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-hairline bg-surface px-3 py-2 shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
-  >
-    <div class="flex flex-wrap items-center gap-2.5 sm:gap-3">
-      <!-- Category selector -->
-      <div class="flex items-center gap-2">
-        <label
-          for="category-filter-select"
-          class="font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-muted select-none"
-        >
-          Filter
-        </label>
-        <div class="relative">
-          <select
-            id="category-filter-select"
-            name="category"
-            class="appearance-none rounded-lg border border-hairline bg-paper pl-3 pr-8 py-1.5 text-xs font-medium text-ink hover:border-muted/50 focus:border-accent focus:outline-none transition-colors cursor-pointer"
-          >
-            {baseFilters.map((f) => {
-              const count = counts[f.key] ?? 0;
-              return (
-                <option
-                  value={f.param}
-                  selected={activeCategory === f.key}
-                >
-                  {f.label} ({count.toLocaleString('en-US')})
-                </option>
-              );
-            })}
-          </select>
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 16 16"
-            fill="none"
-            class="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted"
-          >
-            <path
-              d="M4 6l4 4 4-4"
-              stroke="currentColor"
-              stroke-width="1.5"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
-        </div>
-      </div>
+  <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+    {baseFilters.map((f) => {
+      const isActive = activeCategory === f.key;
+      const href = f.key === 'all' ? '/' : `/?category=${f.param}`;
+      const count = counts[f.key] ?? 0;
 
-      <!-- Optional Sort selector (Food / Movies / Books) -->
-      {showSortToggle && (
-        <div class="flex items-center gap-2 pl-2.5 border-l border-hairline">
-          <label
-            for="sort-filter-select"
-            class="font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-muted select-none"
-          >
-            Sort
-          </label>
-          <div class="relative">
-            <select
-              id="sort-filter-select"
-              name="sort"
-              data-category={activeCategoryParam}
-              class="appearance-none rounded-lg border border-hairline bg-paper pl-3 pr-8 py-1.5 text-xs font-medium text-ink hover:border-muted/50 focus:border-accent focus:outline-none transition-colors cursor-pointer"
-            >
-              <option value="recent" selected={activeSort === 'recent'}>
-                Most recent
-              </option>
-              <option value="top" selected={activeSort === 'top'}>
-                Top rated
-              </option>
-            </select>
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 16 16"
-              fill="none"
-              class="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted"
-            >
-              <path
-                d="M4 6l4 4 4-4"
-                stroke="currentColor"
-                stroke-width="1.5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-            </svg>
-          </div>
-        </div>
-      )}
-    </div>
-
-    <div class="flex items-center gap-2.5 text-xs">
-      <span class="font-mono text-[11px] text-muted">
-        {activeCount.toLocaleString('en-US')}{' '}
-        {activeCount === 1 ? 'entry' : 'entries'}
-      </span>
-      {isFiltered && (
+      return (
         <a
-          href="/"
-          class="rounded-md border border-hairline bg-paper px-2 py-1 font-mono text-[11px] text-accent hover:border-accent hover:bg-accent-soft transition-colors"
+          href={href}
+          class:list={[
+            'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-all border',
+            isActive
+              ? 'bg-accent text-white border-accent shadow-xs'
+              : 'bg-surface text-muted border-hairline hover:text-ink hover:border-muted/40',
+          ]}
         >
-          Reset ×
+          {f.dotClass && (
+            <span
+              class:list={[
+                'h-1.5 w-1.5 rounded-full',
+                isActive ? 'bg-white/80' : f.dotClass,
+              ]}
+            />
+          )}
+          <span>{f.label}</span>
+          <span
+            class:list={[
+              'font-mono text-[10px]',
+              isActive ? 'text-white/75' : 'text-muted/70',
+            ]}
+          >
+            {count}
+          </span>
         </a>
-      )}
+      );
+    })}
+  </div>
+
+  {showSortToggle && (
+    <div class="mt-2.5 pt-2.5 border-t border-hairline/60 flex items-center justify-between text-xs text-muted">
+      <span>
+        {activeCategory === 'food'
+          ? 'Beli Ranked Spots'
+          : activeCategory === 'movies'
+            ? 'Letterboxd Films'
+            : 'Hardcover Books'}
+      </span>
+      <div class="inline-flex rounded-full border border-hairline bg-surface p-0.5">
+        <a
+          href={`/?category=${activeParam}`}
+          class:list={[
+            'rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors',
+            activeSort === 'recent'
+              ? 'bg-accent text-white'
+              : 'text-muted hover:text-ink',
+          ]}
+        >
+          Recent
+        </a>
+        <a
+          href={`/?category=${activeParam}&sort=top`}
+          class:list={[
+            'rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors',
+            activeSort === 'top'
+              ? 'bg-accent text-white'
+              : 'text-muted hover:text-ink',
+          ]}
+        >
+          Top Rated
+        </a>
+      </div>
     </div>
-  </form>
-</section>
-
-<script>
-  const catSelect = document.getElementById(
-    'category-filter-select',
-  ) as HTMLSelectElement | null;
-  const sortSelect = document.getElementById(
-    'sort-filter-select',
-  ) as HTMLSelectElement | null;
-
-  catSelect?.addEventListener('change', () => {
-    const val = catSelect.value;
-    window.location.href = val === 'all' ? '/' : `/?category=${encodeURIComponent(val)}`;
-  });
-
-  sortSelect?.addEventListener('change', () => {
-    const cat = sortSelect.dataset.category || 'all';
-    const sort = sortSelect.value;
-    const params = new URLSearchParams();
-    if (cat !== 'all') params.set('category', cat);
-    if (sort === 'top') params.set('sort', 'top');
-    const qs = params.toString();
-    window.location.href = qs ? `/?${qs}` : '/';
-  });
-</script>
+  )}
+</nav>
