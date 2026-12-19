@@ -1,0 +1,76 @@
+---
+import { formatStars } from '../../lib/format';
+import type { UnifiedFeedItem } from '../../lib/types';
+
+interface Props {
+  item: UnifiedFeedItem;
+}
+
+const { item } = Astro.props;
+const stars = formatStars(item.rating);
+const rewatch = Boolean(item.metadata.rewatch);
+---
+
+<div class="flex gap-4">
+  {item.imageUrl && (
+    <a
+      href={item.url ?? '#'}
+      target="_blank"
+      rel="noopener noreferrer"
+      class="shrink-0 w-20 sm:w-24 aspect-[2/3] overflow-hidden rounded-lg border border-hairline bg-stone-100 shadow-xs"
+    >
+      <img
+        src={item.imageUrl}
+        alt={`${item.title} poster`}
+        loading="lazy"
+        class="h-full w-full object-cover hover:scale-[1.03] transition-transform duration-300"
+      />
+    </a>
+  )}
+
+  <div class="min-w-0 flex-1 space-y-2">
+    <div>
+      <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+        <h2 class="font-serif text-lg sm:text-xl font-medium tracking-tight text-ink leading-snug">
+          {item.url ? (
+            <a
+              href={item.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="hover:underline decoration-hairline underline-offset-4"
+            >
+              {item.title}
+            </a>
+          ) : (
+            item.title
+          )}
+        </h2>
+        {item.subtitle && (
+          <span class="font-mono text-xs text-muted">{item.subtitle}</span>
+        )}
+      </div>
+
+      <div class="mt-1 flex flex-wrap items-center gap-2">
+        {stars && (
+          <span
+            class="text-sm tracking-wide text-amber-500"
+            aria-label={`Rated ${item.rating} out of 5 stars`}
+          >
+            {stars}
+          </span>
+        )}
+        {rewatch && (
+          <span class="rounded-md bg-amber-50 border border-amber-200/70 px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-amber-800">
+            Rewatch
+          </span>
+        )}
+      </div>
+    </div>
+
+    {item.notes && (
+      <p class="text-sm text-zinc-700 leading-relaxed whitespace-pre-line">
+        {item.notes}
+      </p>
+    )}
+  </div>
+</div>

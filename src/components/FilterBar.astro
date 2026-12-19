@@ -1,0 +1,74 @@
+---
+import type { FeedCategory } from '../lib/types';
+
+interface Props {
+  activeCategory: FeedCategory | 'all';
+  counts: Record<FeedCategory | 'all', number>;
+}
+
+const { activeCategory, counts } = Astro.props;
+
+const baseFilters: Array<{
+  key: FeedCategory | 'all';
+  label: string;
+  dotClass?: string;
+}> = [
+  { key: 'all', label: 'All' },
+  { key: 'writing', label: 'Writing', dotClass: 'bg-zinc-800' },
+  { key: 'fitness', label: 'Fitness', dotClass: 'bg-orange-500' },
+  { key: 'movies', label: 'Movies', dotClass: 'bg-amber-500' },
+  { key: 'music', label: 'Music', dotClass: 'bg-emerald-500' },
+  { key: 'social', label: 'Social', dotClass: 'bg-sky-500' },
+];
+
+// Automatically show Phase 2 pills as soon as Food (Beli) or Books (Goodreads) rows exist
+if (counts.food > 0) {
+  baseFilters.push({ key: 'food', label: 'Food', dotClass: 'bg-rose-500' });
+}
+if (counts.books > 0) {
+  baseFilters.push({ key: 'books', label: 'Books', dotClass: 'bg-indigo-500' });
+}
+---
+
+<nav
+  aria-label="Filter stream by category"
+  class="sticky top-0 z-20 -mx-4 px-4 sm:-mx-6 sm:px-6 py-3 mb-6 bg-paper/90 backdrop-blur-md border-b border-hairline/70"
+>
+  <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+    {baseFilters.map((f) => {
+      const isActive = activeCategory === f.key;
+      const href = f.key === 'all' ? '/' : `/?category=${f.key}`;
+      const count = counts[f.key] ?? 0;
+
+      return (
+        <a
+          href={href}
+          class:list={[
+            'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-all border',
+            isActive
+              ? 'bg-ink text-white border-ink shadow-xs'
+              : 'bg-surface text-muted border-hairline hover:text-ink hover:border-zinc-300',
+          ]}
+        >
+          {f.dotClass && (
+            <span
+              class:list={[
+                'h-1.5 w-1.5 rounded-full',
+                isActive ? 'bg-white/80' : f.dotClass,
+              ]}
+            />
+          )}
+          <span>{f.label}</span>
+          <span
+            class:list={[
+              'font-mono text-[10px]',
+              isActive ? 'text-white/70' : 'text-muted/70',
+            ]}
+          >
+            {count}
+          </span>
+        </a>
+      );
+    })}
+  </div>
+</nav>

@@ -1,0 +1,116 @@
+---
+import type { UnifiedFeedItem } from '../../lib/types';
+
+interface Props {
+  item: UnifiedFeedItem;
+}
+
+const { item } = Astro.props;
+const m = item.metadata;
+const isBluesky = item.source === 'bluesky';
+const images = m.images ?? [];
+const linkCard = m.linkCard;
+---
+
+<div class="space-y-3">
+  <div class="flex items-center justify-between gap-2">
+    <div class="flex items-center gap-2 min-w-0">
+      <span
+        class:list={[
+          'inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold',
+          isBluesky
+            ? 'bg-sky-50 text-sky-600 border border-sky-200/80'
+            : 'bg-zinc-900 text-white',
+        ]}
+      >
+        {isBluesky ? 'B' : '𝕏'}
+      </span>
+      <div class="min-w-0 flex items-baseline gap-1.5">
+        <span class="text-sm font-semibold text-ink truncate">
+          {m.authorName || item.title}
+        </span>
+        {m.handle && (
+          <span class="font-mono text-xs text-muted truncate">{m.handle}</span>
+        )}
+      </div>
+    </div>
+
+    {item.url && (
+      <a
+        href={item.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        class="text-[11px] font-medium text-muted hover:text-ink transition-colors shrink-0"
+      >
+        View on {isBluesky ? 'Bluesky' : 'X'} ↗
+      </a>
+    )}
+  </div>
+
+  {item.notes && (
+    <p class="text-[15px] text-zinc-800 leading-relaxed whitespace-pre-line">
+      {item.notes}
+    </p>
+  )}
+
+  {images.length > 0 && (
+    <div
+      class:list={[
+        'grid gap-2',
+        images.length === 1 ? 'grid-cols-1' : 'grid-cols-2',
+      ]}
+    >
+      {images.slice(0, 4).map((img) => (
+        <a
+          href={img.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="overflow-hidden rounded-lg border border-hairline bg-stone-100 block"
+        >
+          <img
+            src={img.url}
+            alt={img.alt || 'Attached media'}
+            loading="lazy"
+            class="w-full max-h-72 object-cover hover:scale-[1.02] transition-transform duration-300"
+          />
+        </a>
+      ))}
+    </div>
+  )}
+
+  {linkCard?.url && (
+    <a
+      href={linkCard.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      class="flex items-center gap-3 overflow-hidden rounded-lg border border-hairline bg-stone-50/80 p-2.5 hover:border-zinc-300 transition-colors"
+    >
+      {linkCard.thumb && (
+        <img
+          src={linkCard.thumb}
+          alt={linkCard.title || 'Link preview'}
+          loading="lazy"
+          class="h-14 w-14 shrink-0 rounded object-cover"
+        />
+      )}
+      <div class="min-w-0">
+        <p class="text-xs font-medium text-ink line-clamp-1">
+          {linkCard.title || linkCard.url}
+        </p>
+        {linkCard.description && (
+          <p class="mt-0.5 text-[11px] text-muted line-clamp-2">
+            {linkCard.description}
+          </p>
+        )}
+      </div>
+    </a>
+  )}
+
+  {(m.likeCount !== undefined || m.repostCount !== undefined) && (
+    <div class="flex items-center gap-4 font-mono text-[11px] text-muted pt-0.5">
+      {typeof m.replyCount === 'number' && <span>{m.replyCount} replies</span>}
+      {typeof m.repostCount === 'number' && <span>{m.repostCount} reposts</span>}
+      {typeof m.likeCount === 'number' && <span>{m.likeCount} likes</span>}
+    </div>
+  )}
+</div>

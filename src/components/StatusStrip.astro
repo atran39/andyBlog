@@ -1,0 +1,102 @@
+---
+import { formatSleep } from '../lib/format';
+import type { DailyMetric } from '../lib/types';
+
+interface Props {
+  latestMetric: DailyMetric | null;
+}
+
+const { latestMetric } = Astro.props;
+const sleepLabel = formatSleep(latestMetric?.sleep_secs);
+---
+
+<section
+  aria-label="Live status"
+  class="mb-6 flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between rounded-xl border border-hairline bg-surface px-4 py-3 shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
+>
+  <!-- Live Now Playing (hydrated from /api/now-playing) -->
+  <div id="now-playing-slot" class="flex items-center gap-2.5 min-w-0">
+    <span class="relative flex h-2.5 w-2.5 shrink-0">
+      <span
+        id="np-ping"
+        class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"
+      ></span>
+      <span
+        id="np-dot"
+        class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"
+      ></span>
+    </span>
+    <span class="text-xs text-muted truncate" id="np-text">
+      Checking Apple Music / ListenBrainz...
+    </span>
+  </div>
+
+  <!-- Garmin / Intervals.icu Recovery Pill -->
+  {latestMetric && (
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono text-muted shrink-0 border-t sm:border-t-0 pt-2 sm:pt-0 border-hairline">
+      <span class="inline-flex items-center gap-1.5 text-ink font-medium">
+        <span class="h-1.5 w-1.5 rounded-full bg-orange-500"></span>
+        Garmin
+      </span>
+      {sleepLabel && <span>{sleepLabel} sleep</span>}
+      {latestMetric.resting_hr && <span>{latestMetric.resting_hr} bpm</span>}
+      {latestMetric.hrv && <span>{latestMetric.hrv} ms HRV</span>}
+      {latestMetric.ctl && <span>CTL {Math.round(latestMetric.ctl)}</span>}
+    </div>
+  )}
+</section>
+
+<script>
+  async function loadNowPlaying() {
+    const textEl = document.getElementById('np-text');
+    const pingEl = document.getElementById('np-ping');
+    const dotEl = document.getElementById('np-dot');
+    if (!textEl) return;
+
+    try {
+      const res = await fetch('/api/now-playing');
+      if (!res.ok) return;
+      const data = await res.json();
+
+      if (!data.track) {
+        textEl.textContent = 'Not listening right now';
+        if (pingEl) pingEl.classList.add('hidden');
+        if (dotEl) {
+          dotEl.classList.remove('bg-emerald-500');
+          dotEl.classList.add('bg-zinc-300');
+        }
+        return;
+      }
+
+      const label = data.isPlaying ? 'Listening now' : 'Last played';
+      if (!data.isPlaying) {
+        if (pingEl) pingEl.classList.add('hidden');
+        if (dotEl) {
+          dotEl.classList.remove('bg-emerald-500');
+          dotEl.classList.add('bg-zinc-400');
+        }
+      }
+
+      const href = data.appleMusicUrl || data.url || '#';
+      textEl.textContent = '';
+
+      const prefix = document.createElement('span');
+      prefix.className = 'font-medium text-ink mr-1.5';
+      prefix.textContent = `${label}:`;
+
+      const link = document.createElement('a');
+      link.href = href;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.className = 'hover:text-ink underline decoration-hairline underline-offset-2 transition-colors';
+      link.textContent = `${data.track} — ${data.artist}`;
+
+      textEl.appendChild(prefix);
+      textEl.appendChild(link);
+    } catch {
+      textEl.textContent = 'ListenBrainz status unavailable';
+    }
+  }
+
+  loadNowPlaying();
+</script>

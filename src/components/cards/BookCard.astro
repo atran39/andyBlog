@@ -1,0 +1,82 @@
+---
+import { formatStars } from '../../lib/format';
+import type { UnifiedFeedItem } from '../../lib/types';
+
+interface Props {
+  item: UnifiedFeedItem;
+}
+
+const { item } = Astro.props;
+const stars = formatStars(item.rating);
+const shelf = String(item.metadata.shelf ?? 'read');
+const pages =
+  typeof item.metadata.pages === 'number' && item.metadata.pages > 0
+    ? item.metadata.pages
+    : null;
+---
+
+<div class="flex gap-4">
+  {item.imageUrl && (
+    <a
+      href={item.url ?? '#'}
+      target="_blank"
+      rel="noopener noreferrer"
+      class="shrink-0 w-16 sm:w-20 aspect-[2/3] overflow-hidden rounded-lg border border-hairline bg-stone-100 shadow-xs"
+    >
+      <img
+        src={item.imageUrl}
+        alt={`${item.title} cover`}
+        loading="lazy"
+        onerror="this.parentElement.style.display='none'"
+        class="h-full w-full object-cover"
+      />
+    </a>
+  )}
+
+  <div class="min-w-0 flex-1 space-y-2">
+    <div>
+      <div class="flex flex-wrap items-center gap-1.5 mb-1">
+        <span
+          class:list={[
+            'rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider',
+            shelf === 'currently-reading'
+              ? 'bg-indigo-50 border-indigo-200 text-indigo-800'
+              : 'bg-stone-100 border-hairline text-muted',
+          ]}
+        >
+          {shelf === 'currently-reading' ? 'Currently Reading' : 'Finished'}
+        </span>
+        {pages && (
+          <span class="font-mono text-[11px] text-muted">{pages} pp</span>
+        )}
+      </div>
+
+      <h2 class="font-serif text-lg sm:text-xl font-medium tracking-tight text-ink leading-snug">
+        {item.url ? (
+          <a
+            href={item.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="hover:underline decoration-hairline underline-offset-4"
+          >
+            {item.title}
+          </a>
+        ) : (
+          item.title
+        )}
+      </h2>
+      {item.subtitle && (
+        <p class="mt-0.5 text-xs text-muted">by {item.subtitle}</p>
+      )}
+      {stars && (
+        <p class="mt-1 text-sm tracking-wide text-amber-500">{stars}</p>
+      )}
+    </div>
+
+    {item.notes && (
+      <p class="text-sm text-zinc-700 leading-relaxed whitespace-pre-line">
+        {item.notes}
+      </p>
+    )}
+  </div>
+</div>

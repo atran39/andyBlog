@@ -1,0 +1,19 @@
+---
+title: "Welcome to my unified personal feed"
+description: "Putting writing, Garmin runs, Strava photos, Letterboxd reviews, album sessions, and social posts into a single quiet timeline."
+pubDate: 2026-12-18T14:30:00Z
+tags: ["meta", "indieweb", "design"]
+---
+
+For the past few years, the things I make and log have been scattered across half a dozen apps: workouts on **Garmin Connect**, **Intervals.icu**, and **Strava**, movies on **Letterboxd**, music through **Apple Music** and **Last.fm**, restaurants on **Beli**, books on **Goodreads**, and quick thoughts on **Bluesky** and **X**.
+
+This site pulls everything back into one calm, chronological stream that I actually own.
+
+### How it works under the hood
+
+* **Astro + Vercel** renders the site fast and hosts a small sync endpoint.
+* **Supabase Postgres** stores normalized feed items, daily recovery metrics, and encrypted OAuth tokens.
+* **Intervals.icu + Strava** pairs raw Garmin GPS tracks and training metrics with workout photos.
+* **Last.fm** groups my Apple Music listens into per-album and per-artist blocks so individual song scrobbles never drown out the rest of the stream.
+
+Next up in Phase 2: wiring up a quick-add flow for **Beli** spots and **Goodreads** shelves so every recommendation lives right here too.

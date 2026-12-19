@@ -1,0 +1,21 @@
+name: Sync Feeds
+
+on:
+  schedule:
+    # Run every 4 hours (free on GitHub Actions, bypasses Vercel Hobby 1/day cron limit)
+    - cron: '0 */4 * * *'
+  workflow_dispatch:
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger /api/sync
+        run: |
+          if [ -z "${{ secrets.SITE_URL }}" ] || [ -z "${{ secrets.CRON_SECRET }}" ]; then
+            echo "Skipping: configure SITE_URL and CRON_SECRET in GitHub repo secrets."
+            exit 0
+          fi
+          curl --fail-with-body -sS -X POST "${{ secrets.SITE_URL }}/api/sync" \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            -H "Content-Type: application/json"

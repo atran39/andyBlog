@@ -1,0 +1,472 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { isAdminAuthorized } from '../lib/admin-auth';
+import { formatDistanceMiles, formatShortDate } from '../lib/format';
+import { getSupabaseAdminClient } from '../lib/supabase';
+import type { FeedItemMetadata } from '../lib/types';
+
+Astro.response.headers.set('Cache-Control', 'no-store');
+
+const isAuthed = isAdminAuthorized(Astro.request, Astro.cookies);
+
+interface WorkoutRow {
+  id: number;
+  title: string;
+  occurred_at: string;
+  metadata: FeedItemMetadata | null;
+}
+
+let workouts: WorkoutRow[] = [];
+if (isAuthed) {
+  const supabase = getSupabaseAdminClient();
+  if (supabase) {
+    const { data } = await supabase
+      .from('feed_items')
+      .select('id, title, occurred_at, metadata')
+      .eq('category', 'fitness')
+      .order('occurred_at', { ascending: false })
+      .limit(25);
+    workouts = (data as WorkoutRow[]) ?? [];
+  }
+}
+---
+
+<BaseLayout title="Admin">
+  {!isAuthed ? (
+    <section class="mx-auto max-w-md rounded-2xl border border-hairline bg-surface p-6 shadow-xs">
+      <h1 class="font-serif text-2xl font-medium text-ink">Admin Sign In</h1>
+      <p class="mt-1 text-xs text-muted">
+        Enter your <code class="font-mono bg-stone-100 px-1 py-0.5 rounded">ADMIN_SECRET</code> to upload workout photos, log Beli spots, or import Goodreads CSVs.
+      </p>
+
+      <form id="login-form" class="mt-5 space-y-3">
+        <div>
+          <label for="secret" class="block text-xs font-medium text-ink mb-1">
+            Admin Password
+          </label>
+          <input
+            id="secret"
+            name="secret"
+            type="password"
+            required
+            autocomplete="current-password"
+            placeholder="Paste ADMIN_SECRET"
+            class="w-full rounded-lg border border-hairline bg-paper px-3 py-2 text-sm text-ink focus:border-ink focus:outline-none"
+          />
+        </div>
+        <button
+          type="submit"
+          class="w-full rounded-lg bg-ink px-4 py-2 text-sm font-medium text-white hover:opacity-90 transition-opacity cursor-pointer"
+        >
+          Sign In
+        </button>
+        <p id="login-msg" class="text-xs text-rose-600 hidden"></p>
+      </form>
+    </section>
+  ) : (
+    <div class="space-y-6">
+      <!-- Top Bar -->
+      <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-hairline bg-surface p-4">
+        <div>
+          <h1 class="font-serif text-2xl font-medium text-ink">Feed Admin</h1>
+          <p class="text-xs text-muted">
+            Attach workout photos / Aura cards, add Beli spots, or import Goodreads.
+          </p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button
+            id="sync-now-btn"
+            type="button"
+            class="rounded-full bg-ink px-3.5 py-1.5 text-xs font-medium text-white hover:opacity-90 transition-opacity cursor-pointer"
+          >
+            Sync Automated Feeds
+          </button>
+          <button
+            id="logout-btn"
+            type="button"
+            class="rounded-full border border-hairline bg-paper px-3 py-1.5 text-xs font-medium text-muted hover:text-ink transition-colors cursor-pointer"
+          >
+            Log out
+          </button>
+        </div>
+      </div>
+
+      <pre
+        id="sync-output"
+        class="hidden rounded-xl border border-hairline bg-stone-900 p-3.5 font-mono text-[11px] text-stone-100 overflow-x-auto"
+      ></pre>
+
+      <!-- Panel 1: Workout Photos / Aura Graphics -->
+      <section class="rounded-2xl border border-hairline bg-surface p-5 space-y-4">
+        <div>
+          <span class="rounded-md bg-orange-50 border border-orange-200/70 px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-orange-700">
+            Fitness Media
+          </span>
+          <h2 class="mt-1.5 font-serif text-xl font-medium text-ink">
+            Attach Workout Photos or Aura Graphics
+          </h2>
+          <p class="text-xs text-muted">
+            Photos are stored permanently in Supabase Storage and preserved across automatic Intervals.icu syncs.
+          </p>
+        </div>
+
+        <form id="workout-photo-form" class="space-y-3">
+          <div>
+            <label for="workout-select" class="block text-xs font-medium text-ink mb-1">
+              Select Workout
+            </label>
+            <select
+              id="workout-select"
+              name="feedItemId"
+              required
+              class="w-full rounded-lg border border-hairline bg-paper px-3 py-2 text-sm text-ink focus:border-ink focus:outline-none"
+            >
+              {workouts.length === 0 ? (
+                <option value="">No synced workouts yet — click Sync Automated Feeds first</option>
+              ) : (
+                workouts.map((w) => {
+                  const dist = formatDistanceMiles(w.metadata?.distanceMeters);
+                  const photoCount = w.metadata?.photos?.length ?? 0;
+                  return (
+                    <option value={w.id}>
+                      {formatShortDate(w.occurred_at)} · {w.title}
+                      {dist ? ` (${dist})` : ''}
+                      {photoCount > 0 ? ` · ${photoCount} photo${photoCount > 1 ? 's' : ''}` : ''}
+                    </option>
+                  );
+                })
+              )}
+            </select>
+          </div>
+
+          <div class="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label for="workout-photos" class="block text-xs font-medium text-ink mb-1">
+                Photos (JPG / PNG / WebP, up to 6)
+              </label>
+              <input
+                id="workout-photos"
+                name="photos"
+                type="file"
+                accept="image/*"
+                multiple
+                required
+                class="w-full rounded-lg border border-hairline bg-paper px-3 py-1.5 text-xs text-muted file:mr-3 file:rounded-md file:border-0 file:bg-ink file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-white"
+              />
+            </div>
+
+            <div>
+              <label for="photo-caption" class="block text-xs font-medium text-ink mb-1">
+                Optional Caption
+              </label>
+              <input
+                id="photo-caption"
+                name="caption"
+                type="text"
+                placeholder="Morning fog at mile 5"
+                class="w-full rounded-lg border border-hairline bg-paper px-3 py-2 text-sm text-ink focus:border-ink focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div class="flex items-center gap-3">
+            <button
+              type="submit"
+              class="rounded-lg bg-ink px-4 py-2 text-xs font-medium text-white hover:opacity-90 transition-opacity cursor-pointer"
+            >
+              Upload Photos
+            </button>
+            <span id="workout-msg" class="text-xs text-muted"></span>
+          </div>
+        </form>
+
+        <!-- Existing attached photos preview -->
+        {workouts.some((w) => (w.metadata?.photos?.length ?? 0) > 0) && (
+          <div class="pt-3 border-t border-hairline space-y-2">
+            <h3 class="text-xs font-medium text-muted">Currently Attached Photos</h3>
+            <div class="space-y-2.5">
+              {workouts
+                .filter((w) => (w.metadata?.photos?.length ?? 0) > 0)
+                .map((w) => (
+                  <div class="rounded-lg bg-stone-50 p-2.5 border border-hairline/70">
+                    <p class="text-xs font-medium text-ink mb-2">
+                      {formatShortDate(w.occurred_at)} · {w.title}
+                    </p>
+                    <div class="flex flex-wrap gap-2">
+                      {(w.metadata?.photos ?? []).map((p) => (
+                        <div class="relative group w-20 h-20 rounded-md overflow-hidden border border-hairline">
+                          <img src={p.url} alt={p.caption || w.title} class="w-full h-full object-cover" />
+                          <button
+                            type="button"
+                            data-remove-photo
+                            data-feed-id={w.id}
+                            data-photo-id={p.id}
+                            title="Remove photo"
+                            class="absolute top-1 right-1 h-5 w-5 rounded-full bg-black/75 text-white text-[11px] flex items-center justify-center hover:bg-rose-600 cursor-pointer"
+                          >
+                            ×
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+            </div>
+          </div>
+        )}
+      </section>
+
+      <!-- Panel 2: Beli Quick-Add -->
+      <section class="rounded-2xl border border-hairline bg-surface p-5 space-y-4">
+        <div>
+          <span class="rounded-md bg-rose-50 border border-rose-200/70 px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-rose-700">
+            Beli · Food
+          </span>
+          <h2 class="mt-1.5 font-serif text-xl font-medium text-ink">
+            Log a Restaurant Recommendation
+          </h2>
+        </div>
+
+        <form id="beli-form" class="space-y-3">
+          <div class="grid gap-3 sm:grid-cols-3">
+            <div class="sm:col-span-2">
+              <label for="beli-name" class="block text-xs font-medium text-ink mb-1">
+                Restaurant Name *
+              </label>
+              <input
+                id="beli-name"
+                name="name"
+                type="text"
+                required
+                placeholder="e.g., Tartine Manufactory"
+                class="w-full rounded-lg border border-hairline bg-paper px-3 py-2 text-sm text-ink focus:border-ink focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label for="beli-rating" class="block text-xs font-medium text-ink mb-1">
+                Beli Score (0–10)
+              </label>
+              <input
+                id="beli-rating"
+                name="rating"
+                type="number"
+                step="0.1"
+                min="0"
+                max="10"
+                placeholder="9.2"
+                class="w-full rounded-lg border border-hairline bg-paper px-3 py-2 text-sm font-mono text-ink focus:border-ink focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div class="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label for="beli-cuisine" class="block text-xs font-medium text-ink mb-1">
+                Cuisine
+              </label>
+              <input
+                id="beli-cuisine"
+                name="cuisine"
+                type="text"
+                placeholder="Bakery / Japanese / Tacos"
+                class="w-full rounded-lg border border-hairline bg-paper px-3 py-2 text-sm text-ink focus:border-ink focus:outline-none"
+              />
+            </div>
+            <div>
+              <label for="beli-location" class="block text-xs font-medium text-ink mb-1">
+                Neighborhood / City
+              </label>
+              <input
+                id="beli-location"
+                name="location"
+                type="text"
+                placeholder="Mission, SF"
+                class="w-full rounded-lg border border-hairline bg-paper px-3 py-2 text-sm text-ink focus:border-ink focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label for="beli-notes" class="block text-xs font-medium text-ink mb-1">
+              Notes / What to Order
+            </label>
+            <textarea
+              id="beli-notes"
+              name="notes"
+              rows="2"
+              placeholder="Get the morning bun and country loaf."
+              class="w-full rounded-lg border border-hairline bg-paper px-3 py-2 text-sm text-ink focus:border-ink focus:outline-none"
+            ></textarea>
+          </div>
+
+          <div>
+            <label for="beli-photo" class="block text-xs font-medium text-ink mb-1">
+              Optional Photo
+            </label>
+            <input
+              id="beli-photo"
+              name="photo"
+              type="file"
+              accept="image/*"
+              class="w-full rounded-lg border border-hairline bg-paper px-3 py-1.5 text-xs text-muted file:mr-3 file:rounded-md file:border-0 file:bg-ink file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-white"
+            />
+          </div>
+
+          <div class="flex items-center gap-3">
+            <button
+              type="submit"
+              class="rounded-lg bg-ink px-4 py-2 text-xs font-medium text-white hover:opacity-90 transition-opacity cursor-pointer"
+            >
+              Add to Stream
+            </button>
+            <span id="beli-msg" class="text-xs text-muted"></span>
+          </div>
+        </form>
+      </section>
+
+      <!-- Panel 3: Goodreads CSV Importer -->
+      <section class="rounded-2xl border border-hairline bg-surface p-5 space-y-4">
+        <div>
+          <span class="rounded-md bg-indigo-50 border border-indigo-200/70 px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-indigo-700">
+            Goodreads · Books
+          </span>
+          <h2 class="mt-1.5 font-serif text-xl font-medium text-ink">
+            Import Goodreads Library CSV
+          </h2>
+          <p class="text-xs text-muted">
+            Export from Goodreads (<span class="font-mono">My Books → Import &amp; Export → Export Library</span>) and upload here. Imports your <span class="font-mono">read</span> and <span class="font-mono">currently-reading</span> shelves cleanly without duplicates.
+          </p>
+        </div>
+
+        <form id="goodreads-form" class="space-y-3">
+          <input
+            id="goodreads-file"
+            name="file"
+            type="file"
+            accept=".csv,text/csv"
+            required
+            class="w-full rounded-lg border border-hairline bg-paper px-3 py-1.5 text-xs text-muted file:mr-3 file:rounded-md file:border-0 file:bg-ink file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-white"
+          />
+          <div class="flex items-center gap-3">
+            <button
+              type="submit"
+              class="rounded-lg bg-ink px-4 py-2 text-xs font-medium text-white hover:opacity-90 transition-opacity cursor-pointer"
+            >
+              Import Books
+            </button>
+            <span id="goodreads-msg" class="text-xs text-muted"></span>
+          </div>
+        </form>
+      </section>
+    </div>
+  )}
+</BaseLayout>
+
+<script>
+  const loginForm = document.getElementById('login-form') as HTMLFormElement | null;
+  loginForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const msg = document.getElementById('login-msg');
+    const formData = new FormData(loginForm);
+    const res = await fetch('/api/admin/login', { method: 'POST', body: formData });
+    const data = await res.json();
+    if (res.ok && data.ok) {
+      window.location.reload();
+    } else if (msg) {
+      msg.textContent = data.error || 'Sign in failed.';
+      msg.classList.remove('hidden');
+    }
+  });
+
+  document.getElementById('logout-btn')?.addEventListener('click', async () => {
+    await fetch('/api/admin/login', { method: 'DELETE' });
+    window.location.reload();
+  });
+
+  document.getElementById('sync-now-btn')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget as HTMLButtonElement;
+    const out = document.getElementById('sync-output');
+    btn.disabled = true;
+    btn.textContent = 'Syncing...';
+    try {
+      const res = await fetch('/api/admin/trigger-sync', { method: 'POST' });
+      const data = await res.json();
+      if (out) {
+        out.textContent = JSON.stringify(data, null, 2);
+        out.classList.remove('hidden');
+      }
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Sync Automated Feeds';
+    }
+  });
+
+  const workoutForm = document.getElementById('workout-photo-form') as HTMLFormElement | null;
+  workoutForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const msg = document.getElementById('workout-msg');
+    if (msg) msg.textContent = 'Uploading...';
+    const res = await fetch('/api/admin/workout-photo', {
+      method: 'POST',
+      body: new FormData(workoutForm),
+    });
+    const data = await res.json();
+    if (res.ok && data.ok) {
+      if (msg) msg.textContent = `Uploaded ${data.uploadedCount} photo(s)! Reloading...`;
+      setTimeout(() => window.location.reload(), 600);
+    } else if (msg) {
+      msg.textContent = data.error || 'Upload failed.';
+    }
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-remove-photo]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const feedItemId = Number(btn.dataset.feedId);
+      const photoId = btn.dataset.photoId;
+      btn.disabled = true;
+      const res = await fetch('/api/admin/workout-photo', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ feedItemId, photoId }),
+      });
+      if (res.ok) window.location.reload();
+    });
+  });
+
+  const beliForm = document.getElementById('beli-form') as HTMLFormElement | null;
+  beliForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const msg = document.getElementById('beli-msg');
+    if (msg) msg.textContent = 'Saving...';
+    const res = await fetch('/api/admin/beli', {
+      method: 'POST',
+      body: new FormData(beliForm),
+    });
+    const data = await res.json();
+    if (res.ok && data.ok) {
+      if (msg) msg.textContent = `Added "${data.item.title}" to your stream!`;
+      beliForm.reset();
+    } else if (msg) {
+      msg.textContent = data.error || 'Failed to add restaurant.';
+    }
+  });
+
+  const goodreadsForm = document.getElementById('goodreads-form') as HTMLFormElement | null;
+  goodreadsForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const msg = document.getElementById('goodreads-msg');
+    if (msg) msg.textContent = 'Importing CSV...';
+    const res = await fetch('/api/admin/goodreads-import', {
+      method: 'POST',
+      body: new FormData(goodreadsForm),
+    });
+    const data = await res.json();
+    if (res.ok && data.ok) {
+      if (msg) msg.textContent = `Imported ${data.importedCount} books into your stream!`;
+      goodreadsForm.reset();
+    } else if (msg) {
+      msg.textContent = data.error || 'Import failed.';
+    }
+  });
+</script>

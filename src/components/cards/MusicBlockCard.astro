@@ -1,0 +1,95 @@
+---
+import type { UnifiedFeedItem } from '../../lib/types';
+
+interface Props {
+  item: UnifiedFeedItem;
+}
+
+const { item } = Astro.props;
+const m = item.metadata;
+const groupType = m.groupType === 'artist' ? 'Artist Block' : 'Album Block';
+const tracks = m.tracks ?? [];
+const playCount = m.playCount ?? tracks.length;
+const listenUrl = m.appleMusicUrl || item.url;
+const listenLabel = m.appleMusicUrl ? 'Apple Music' : 'ListenBrainz';
+---
+
+<div class="flex flex-col sm:flex-row gap-4">
+  {item.imageUrl && (
+    <a
+      href={listenUrl ?? '#'}
+      target="_blank"
+      rel="noopener noreferrer"
+      class="shrink-0 w-24 h-24 sm:w-28 sm:h-28 overflow-hidden rounded-lg border border-hairline bg-stone-100 shadow-xs"
+    >
+      <img
+        src={item.imageUrl}
+        alt={`${item.title} artwork`}
+        loading="lazy"
+        class="h-full w-full object-cover hover:scale-[1.03] transition-transform duration-300"
+      />
+    </a>
+  )}
+
+  <div class="min-w-0 flex-1 space-y-2.5">
+    <div class="flex items-start justify-between gap-2">
+      <div class="min-w-0">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="rounded-md bg-emerald-50 border border-emerald-200/70 px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-emerald-800">
+            {groupType}
+          </span>
+          <span class="font-mono text-[11px] text-muted">
+            {playCount} {playCount === 1 ? 'play' : 'plays'}
+          </span>
+        </div>
+
+        <h2 class="mt-1 text-base sm:text-lg font-semibold tracking-tight text-ink leading-snug truncate">
+          {listenUrl ? (
+            <a
+              href={listenUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="hover:underline decoration-hairline underline-offset-4"
+            >
+              {item.title}
+            </a>
+          ) : (
+            item.title
+          )}
+        </h2>
+        {item.subtitle && (
+          <p class="text-sm text-muted truncate">{item.subtitle}</p>
+        )}
+      </div>
+
+      {listenUrl && (
+        <a
+          href={listenUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="shrink-0 rounded-full border border-hairline bg-stone-50 px-2.5 py-1 text-[11px] font-medium text-muted hover:text-ink hover:border-zinc-300 transition-colors"
+        >
+          {listenLabel} ↗
+        </a>
+      )}
+    </div>
+
+    {tracks.length > 0 && (
+      <ol class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 rounded-lg bg-stone-50/90 border border-hairline/80 px-3 py-2 text-xs">
+        {tracks.slice(0, 8).map((track, idx) => (
+          <li class="flex items-baseline gap-2 min-w-0 text-zinc-700">
+            <span class="font-mono text-[10px] text-muted/70 w-4 shrink-0 text-right">
+              {String(idx + 1).padStart(2, '0')}
+            </span>
+            <span class="truncate">{track.name}</span>
+          </li>
+        ))}
+        {tracks.length > 8 && (
+          <li class="sm:col-span-2 pt-1 font-mono text-[10px] text-muted">
+            + {tracks.length - 8} more tracks in this session
+          </li>
+        )}
+      </ol>
+    )}
+  </div>
+</div>

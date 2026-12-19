@@ -1,0 +1,64 @@
+---
+import { formatRelativeDate, formatShortDate } from '../lib/format';
+import type { UnifiedFeedItem } from '../lib/types';
+import BookCard from './cards/BookCard.astro';
+import FitnessCard from './cards/FitnessCard.astro';
+import FoodCard from './cards/FoodCard.astro';
+import MovieCard from './cards/MovieCard.astro';
+import MusicBlockCard from './cards/MusicBlockCard.astro';
+import SocialCard from './cards/SocialCard.astro';
+import WritingCard from './cards/WritingCard.astro';
+
+interface Props {
+  item: UnifiedFeedItem;
+}
+
+const { item } = Astro.props;
+
+const sourceMeta: Record<
+  UnifiedFeedItem['source'],
+  { label: string; dot: string }
+> = {
+  blog: { label: 'Writing', dot: 'bg-zinc-800' },
+  intervals: { label: 'Intervals.icu · Garmin', dot: 'bg-orange-500' },
+  letterboxd: { label: 'Letterboxd', dot: 'bg-amber-500' },
+  listenbrainz: { label: 'ListenBrainz · Apple Music', dot: 'bg-emerald-500' },
+  lastfm: { label: 'Last.fm · Apple Music', dot: 'bg-emerald-500' },
+  bluesky: { label: 'Bluesky', dot: 'bg-sky-500' },
+  x: { label: 'X', dot: 'bg-zinc-900' },
+  beli: { label: 'Beli', dot: 'bg-rose-500' },
+  goodreads: { label: 'Goodreads', dot: 'bg-indigo-500' },
+  hardcover: { label: 'Hardcover', dot: 'bg-indigo-500' },
+};
+
+const badge = sourceMeta[item.source] ?? {
+  label: item.source,
+  dot: 'bg-zinc-400',
+};
+---
+
+<article class="group relative rounded-2xl border border-hairline bg-surface p-4 sm:p-5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] hover:border-zinc-300/90 transition-colors">
+  <!-- Unified feed card metadata header -->
+  <div class="mb-3 flex items-center justify-between gap-2 text-[11px] text-muted">
+    <div class="inline-flex items-center gap-1.5 font-medium">
+      <span class:list={['h-1.5 w-1.5 rounded-full', badge.dot]} />
+      <span>{badge.label}</span>
+    </div>
+    <time
+      datetime={item.occurredAt}
+      title={new Date(item.occurredAt).toLocaleString('en-US')}
+      class="font-mono text-[11px] text-muted/85"
+    >
+      {formatShortDate(item.occurredAt)} · {formatRelativeDate(item.occurredAt)}
+    </time>
+  </div>
+
+  {item.category === 'writing' && <WritingCard item={item} />}
+  {item.category === 'fitness' && <FitnessCard item={item} />}
+  {item.category === 'movies' && <MovieCard item={item} />}
+  {item.category === 'music' && <MusicBlockCard item={item} />}
+  {item.category === 'social' && <SocialCard item={item} />}
+
+  {item.category === 'food' && <FoodCard item={item} />}
+  {item.category === 'books' && <BookCard item={item} />}
+</article>

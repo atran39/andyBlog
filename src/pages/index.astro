@@ -1,0 +1,90 @@
+---
+import FeedCard from '../components/FeedCard.astro';
+import FilterBar from '../components/FilterBar.astro';
+import StatusStrip from '../components/StatusStrip.astro';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { getUnifiedFeed } from '../lib/feed-service';
+import type { FeedCategory } from '../lib/types';
+
+// Edge-cache rendered stream for 2 minutes on Vercel CDN
+Astro.response.headers.set(
+  'Cache-Control',
+  'public, s-maxage=120, stale-while-revalidate=600',
+);
+
+const validCategories = new Set<FeedCategory>([
+  'writing',
+  'fitness',
+  'movies',
+  'music',
+  'social',
+  'food',
+  'books',
+]);
+
+const rawCategory = Astro.url.searchParams.get('category') ?? 'all';
+const activeCategory: FeedCategory | 'all' = validCategories.has(
+  rawCategory as FeedCategory,
+)
+  ? (rawCategory as FeedCategory)
+  : 'all';
+
+const rawLimit = Number(Astro.url.searchParams.get('limit') ?? '25');
+const limit = Number.isFinite(rawLimit)
+  ? Math.min(Math.max(rawLimit, 10), 100)
+  : 25;
+
+const feed = await getUnifiedFeed({ category: activeCategory, limit });
+const hasMore = feed.totalCount > feed.items.length;
+const nextLimit = Math.min(limit + 25, 100);
+const nextHref =
+  activeCategory === 'all'
+    ? `/?limit=${nextLimit}`
+    : `/?category=${activeCategory}&limit=${nextLimit}`;
+---
+
+<BaseLayout>
+  <StatusStrip latestMetric={feed.latestMetric} />
+
+  {feed.usingMockData && (
+    <div class="mb-5 rounded-xl border border-amber-200/80 bg-amber-50/70 px-4 py-2.5 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
+      <span>
+        <strong>Preview mode:</strong> Showing sample feed entries alongside your local MDX posts. Configure <code class="font-mono bg-amber-100/80 px-1 py-0.5 rounded">.env</code> and run <code class="font-mono bg-amber-100/80 px-1 py-0.5 rounded">POST /api/sync</code> to load live feeds.
+      </span>
+    </div>
+  )}
+
+  <FilterBar activeCategory={activeCategory} counts={feed.categoryCounts} />
+
+  {feed.items.length === 0 ? (
+    <div class="rounded-2xl border border-hairline bg-surface p-10 text-center">
+      <p class="font-serif text-lg text-ink">Nothing here yet.</p>
+      <p class="mt-1 text-sm text-muted">
+        Entries in this category will appear automatically after your next sync.
+      </p>
+      <a
+        href="/"
+        class="mt-4 inline-block rounded-full bg-ink px-4 py-1.5 text-xs font-medium text-white hover:opacity-85 transition-opacity"
+      >
+        Back to all entries
+      </a>
+    </div>
+  ) : (
+    <div class="space-y-4">
+      {feed.items.map((item) => (
+        <FeedCard item={item} />
+      ))}
+    </div>
+  )}
+
+  {hasMore && (
+    <div class="mt-8 text-center">
+      <a
+        href={nextHref}
+        class="inline-flex items-center gap-2 rounded-full border border-hairline bg-surface px-5 py-2 text-xs font-medium text-ink hover:border-zinc-400 transition-colors shadow-2xs"
+      >
+        Load older entries ({feed.totalCount - feed.items.length} more)
+      </a>
+    </div>
+  )}
+</BaseLayout>

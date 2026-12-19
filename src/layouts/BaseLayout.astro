@@ -1,0 +1,70 @@
+---
+import '../styles/global.css';
+
+interface Props {
+  title?: string;
+  description?: string;
+}
+
+const siteTitle =
+  import.meta.env.PUBLIC_SITE_TITLE || "Andy's Feed";
+const siteTagline =
+  import.meta.env.PUBLIC_SITE_TAGLINE ||
+  'Writing, miles, films, records, and thoughts in one stream.';
+
+const { title, description = siteTagline } = Astro.props;
+const pageTitle = title ? `${title} · ${siteTitle}` : siteTitle;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{pageTitle}</title>
+    <meta name="description" content={description} />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="bg-paper text-ink selection:bg-amber-200/70">
+    <div class="mx-auto max-w-3xl px-4 sm:px-6">
+      <header class="pt-10 pb-6 border-b border-hairline">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <a
+              href="/"
+              class="font-serif text-3xl sm:text-[2.15rem] font-medium tracking-tight text-ink hover:opacity-80 transition-opacity"
+            >
+              {siteTitle}
+            </a>
+            <p class="mt-1.5 text-sm text-muted max-w-lg leading-relaxed">
+              {siteTagline}
+            </p>
+          </div>
+          <nav class="flex items-center gap-4 text-xs font-medium text-muted">
+            <a href="/" class="hover:text-ink transition-colors">Stream</a>
+            <a href="/?category=writing" class="hover:text-ink transition-colors">Writing</a>
+            <a href="/?category=fitness" class="hover:text-ink transition-colors">Fitness</a>
+            <a href="/?category=movies" class="hover:text-ink transition-colors">Movies</a>
+            <a href="/?category=music" class="hover:text-ink transition-colors">Music</a>
+          </nav>
+        </div>
+      </header>
+
+      <main class="py-6">
+        <slot />
+      </main>
+
+      <footer class="mt-14 py-8 border-t border-hairline text-xs text-muted flex flex-col sm:flex-row gap-2 sm:items-center sm:justify-between">
+        <span>Built with Astro, Supabase &amp; Vercel.</span>
+        <span class="font-mono text-[11px] opacity-80">
+          Intervals.icu · ListenBrainz · Letterboxd · Hardcover · Bluesky · Beli
+        </span>
+      </footer>
+    </div>
+  </body>
+</html>

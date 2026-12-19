@@ -1,0 +1,240 @@
+import { getSupabaseAdminClient } from '../supabase';
+import type {
+  DailyMetric,
+  DbFeedItem,
+  FeedItemMetadata,
+  SyncConnectorResult,
+} from '../types';
+import { fetchBlueskyItems } from './bluesky';
+import { fetchHardcoverBooks } from './hardcover';
+import { fetchIntervalsData } from './intervals';
+import { fetchListenBrainzMusicBlocks } from './listenbrainz';
+import { fetchLetterboxdItems } from './letterboxd';
+import { fetchXItems } from './x';
+
+export async function runFullSync(): Promise<{
+  ok: boolean;
+  results: SyncConnectorResult[];
+  syncedAt: string;
+}> {
+  const supabase = getSupabaseAdminClient();
+  if (!supabase) {
+    return {
+      ok: false,
+      syncedAt: new Date().toISOString(),
+      results: [
+        {
+          source: 'supabase',
+          status: 'error',
+          count: 0,
+          message:
+            'Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY environment variables.',
+        },
+      ],
+    };
+  }
+
+  const results: SyncConnectorResult[] = [];
+  const allItems: DbFeedItem[] = [];
+  let wellnessRows: DailyMetric[] = [];
+
+  // 1. ListenBrainz (Album / Artist Music Blocks — free, zero API key)
+  try {
+    const items = await fetchListenBrainzMusicBlocks();
+    allItems.push(...items);
+    results.push({
+      source: 'listenbrainz',
+      status: items.length > 0 ? 'ok' : 'skipped',
+      count: items.length,
+      message:
+        items.length === 0
+          ? 'LISTENBRAINZ_USERNAME not set or no recent music blocks'
+          : undefined,
+    });
+  } catch (err) {
+    results.push({
+      source: 'listenbrainz',
+      status: 'error',
+      count: 0,
+      message: err instanceof Error ? err.message : String(err),
+    });
+  }
+
+  // 2. Letterboxd RSS
+  try {
+    const items = await fetchLetterboxdItems();
+    allItems.push(...items);
+    results.push({
+      source: 'letterboxd',
+      status: items.length > 0 ? 'ok' : 'skipped',
+      count: items.length,
+      message:
+        items.length === 0
+          ? 'LETTERBOXD_USERNAME not set or empty feed'
+          : undefined,
+    });
+  } catch (err) {
+    results.push({
+      source: 'letterboxd',
+      status: 'error',
+      count: 0,
+      message: err instanceof Error ? err.message : String(err),
+    });
+  }
+
+  // 3. Intervals.icu (Garmin workouts + GPS routes + wellness)
+  try {
+    const { activities, wellness } = await fetchIntervalsData(30);
+    wellnessRows = wellness;
+
+    // Preserve any photos uploaded manually via /admin so re-syncing never wipes them
+    if (activities.length > 0) {
+      const extIds = activities.map((a) => a.external_id);
+      const { data: existingRows } = await supabase
+        .from('feed_items')
+        .select('external_id, image_url, metadata')
+        .eq('source', 'intervals')
+        .in('external_id', extIds);
+
+      const existingMap = new Map<
+        string,
+        { image_url: string | null; metadata: FeedItemMetadata }
+      >();
+      for (const row of existingRows ?? []) {
+        existingMap.set(row.external_id as string, {
+          image_url: (row.image_url as string | null) ?? null,
+          metadata: (row.metadata as FeedItemMetadata) ?? {},
+        });
+      }
+
+      for (const act of activities) {
+        const prev = existingMap.get(act.external_id);
+        const prevPhotos = prev?.metadata?.photos ?? [];
+        if (prevPhotos.length > 0) {
+          act.metadata.photos = prevPhotos;
+          act.image_url = prev?.image_url ?? prevPhotos[0].url;
+        }
+      }
+    }
+
+    allItems.push(...activities);
+    results.push({
+      source: 'intervals',
+      status: activities.length > 0 || wellness.length > 0 ? 'ok' : 'skipped',
+      count: activities.length,
+      message:
+        activities.length === 0 && wellness.length === 0
+          ? 'INTERVALS_API_KEY not set'
+          : `${wellness.length} wellness days synced`,
+    });
+  } catch (err) {
+    results.push({
+      source: 'intervals',
+      status: 'error',
+      count: 0,
+      message: err instanceof Error ? err.message : String(err),
+    });
+  }
+
+  // 4. Bluesky (Free public API)
+  try {
+    const items = await fetchBlueskyItems(20);
+    allItems.push(...items);
+    results.push({
+      source: 'bluesky',
+      status: items.length > 0 ? 'ok' : 'skipped',
+      count: items.length,
+      message: items.length === 0 ? 'BLUESKY_HANDLE not set' : undefined,
+    });
+  } catch (err) {
+    results.push({
+      source: 'bluesky',
+      status: 'error',
+      count: 0,
+      message: err instanceof Error ? err.message : String(err),
+    });
+  }
+
+  // 5. Hardcover (Free GraphQL API for books)
+  try {
+    const items = await fetchHardcoverBooks();
+    allItems.push(...items);
+    results.push({
+      source: 'hardcover',
+      status: items.length > 0 ? 'ok' : 'skipped',
+      count: items.length,
+      message:
+        items.length === 0
+          ? 'HARDCOVER_API_TOKEN not set or no read/currently-reading books'
+          : undefined,
+    });
+  } catch (err) {
+    results.push({
+      source: 'hardcover',
+      status: 'error',
+      count: 0,
+      message: err instanceof Error ? err.message : String(err),
+    });
+  }
+
+  // 6. X / Twitter (Optional pay-per-use API v2 with since_id)
+  try {
+    const items = await fetchXItems(supabase);
+    allItems.push(...items);
+    results.push({
+      source: 'x',
+      status: items.length > 0 ? 'ok' : 'skipped',
+      count: items.length,
+      message:
+        items.length === 0
+          ? 'X_BEARER_TOKEN not set or no new posts since last sync'
+          : undefined,
+    });
+  } catch (err) {
+    results.push({
+      source: 'x',
+      status: 'error',
+      count: 0,
+      message: err instanceof Error ? err.message : String(err),
+    });
+  }
+
+  // Batch upsert normalized feed items
+  if (allItems.length > 0) {
+    const { error } = await supabase
+      .from('feed_items')
+      .upsert(allItems, { onConflict: 'source,external_id' });
+
+    if (error) {
+      results.push({
+        source: 'supabase-feed-upsert',
+        status: 'error',
+        count: 0,
+        message: error.message,
+      });
+    }
+  }
+
+  // Batch upsert daily wellness metrics
+  if (wellnessRows.length > 0) {
+    const { error } = await supabase
+      .from('daily_metrics')
+      .upsert(wellnessRows, { onConflict: 'date' });
+
+    if (error) {
+      results.push({
+        source: 'supabase-wellness-upsert',
+        status: 'error',
+        count: 0,
+        message: error.message,
+      });
+    }
+  }
+
+  const hasErrors = results.some((r) => r.status === 'error');
+  return {
+    ok: !hasErrors,
+    results,
+    syncedAt: new Date().toISOString(),
+  };
+}

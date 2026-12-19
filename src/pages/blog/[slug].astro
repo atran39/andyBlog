@@ -1,0 +1,54 @@
+---
+import { getCollection, render } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { formatFullDate } from '../../lib/format';
+
+const { slug } = Astro.params;
+const posts = await getCollection('blog', ({ data }) => !data.draft);
+const post = posts.find((entry) => entry.id === slug);
+
+if (!post) {
+  return Astro.redirect('/');
+}
+
+const { Content } = await render(post);
+---
+
+<BaseLayout title={post.data.title} description={post.data.description}>
+  <article class="py-2">
+    <a
+      href="/"
+      class="inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-ink transition-colors mb-6"
+    >
+      <span aria-hidden="true">←</span> Back to stream
+    </a>
+
+    <header class="pb-6 mb-8 border-b border-hairline">
+      <time
+        datetime={post.data.pubDate.toISOString()}
+        class="font-mono text-xs text-muted"
+      >
+        {formatFullDate(post.data.pubDate.toISOString())}
+      </time>
+      <h1 class="mt-2 font-serif text-3xl sm:text-4xl font-medium tracking-tight text-ink leading-tight">
+        {post.data.title}
+      </h1>
+      <p class="mt-3 text-base text-muted leading-relaxed">
+        {post.data.description}
+      </p>
+      {post.data.tags.length > 0 && (
+        <div class="mt-4 flex flex-wrap gap-1.5">
+          {post.data.tags.map((tag) => (
+            <span class="rounded-md bg-stone-100 px-2 py-0.5 font-mono text-[11px] text-muted">
+              #{tag}
+            </span>
+          ))}
+        </div>
+      )}
+    </header>
+
+    <div class="prose-editorial">
+      <Content />
+    </div>
+  </article>
+</BaseLayout>
