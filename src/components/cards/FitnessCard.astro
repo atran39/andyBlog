@@ -5,8 +5,8 @@ import {
   formatElevationFeet,
   formatPacePerMile,
 } from '../../lib/format';
-import { pointsToSvgPath } from '../../lib/geo';
 import type { UnifiedFeedItem } from '../../lib/types';
+import WorkoutMap from '../WorkoutMap.astro';
 
 interface Props {
   item: UnifiedFeedItem;
@@ -22,7 +22,8 @@ const pace = isRun
   ? formatPacePerMile(m.distanceMeters, m.movingTimeSecs)
   : null;
 const elevation = formatElevationFeet(m.elevationGainMeters);
-const svgRoute = m.polyline ? pointsToSvgPath(m.polyline, 320, 148, 16) : null;
+const polyline =
+  Array.isArray(m.polyline) && m.polyline.length >= 2 ? m.polyline : null;
 const photos = m.photos ?? [];
 ---
 
@@ -96,51 +97,15 @@ const photos = m.photos ?? [];
     </p>
   )}
 
-  <!-- GPS Route Map + Strava Photo Gallery -->
-  {(svgRoute || photos.length > 0) && (
-    <div
-      class:list={[
-        'grid gap-2.5',
-        svgRoute && photos.length > 0 ? 'sm:grid-cols-2' : 'grid-cols-1',
-      ]}
-    >
-      {svgRoute && (
-        <div class="route-grid-bg relative overflow-hidden rounded-lg border border-hairline flex items-center justify-center min-h-[150px]">
-          <svg
-            viewBox="0 0 320 148"
-            class="w-full h-36 sm:h-40"
-            role="img"
-            aria-label={`GPS route map for ${item.title}`}
-          >
-            <path
-              d={svgRoute.d}
-              fill="none"
-              stroke="#ea580c"
-              stroke-width="2.75"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-            <circle
-              cx={svgRoute.start[0]}
-              cy={svgRoute.start[1]}
-              r="3.5"
-              fill="#10b981"
-              stroke="#ffffff"
-              stroke-width="1.5"
-            />
-            <circle
-              cx={svgRoute.end[0]}
-              cy={svgRoute.end[1]}
-              r="3.5"
-              fill="#18181b"
-              stroke="#ffffff"
-              stroke-width="1.5"
-            />
-          </svg>
-          <span class="absolute bottom-2 left-2.5 font-mono text-[10px] text-muted/80 bg-white/80 backdrop-blur-xs px-1.5 py-0.5 rounded">
-            Garmin GPS · privacy-trimmed
-          </span>
-        </div>
+  <!-- Interactive Overhead Satellite / Street Map + Workout Photo Gallery -->
+  {(polyline || photos.length > 0) && (
+    <div class="space-y-2.5">
+      {polyline && (
+        <WorkoutMap
+          polyline={polyline}
+          title={item.title}
+          compact={photos.length > 0}
+        />
       )}
 
       {photos.length > 0 && (
@@ -155,7 +120,7 @@ const photos = m.photos ?? [];
               href={photo.url}
               target="_blank"
               rel="noopener noreferrer"
-              class="group relative block overflow-hidden rounded-lg border border-hairline bg-stone-100 aspect-[4/3]"
+              class="group relative block overflow-hidden rounded-xl border border-hairline bg-stone-100 aspect-[4/3]"
             >
               <img
                 src={photo.url}

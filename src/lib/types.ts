@@ -71,6 +71,12 @@ export interface FeedItemMetadata {
   repostCount?: number;
   replyCount?: number;
 
+  // Food (Beli)
+  cuisine?: string;
+  location?: string;
+  priceTier?: string; // $, $$, $$$, $$$$
+  spotType?: string; // Restaurant, Cafe, Bar, Bakery
+
   // Writing (Astro Content Collection)
   slug?: string;
   readTimeMinutes?: number;

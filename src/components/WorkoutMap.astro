@@ -1,0 +1,235 @@
+---
+import { pointsToSvgPath } from '../lib/geo';
+
+interface Props {
+  polyline: [number, number][];
+  title: string;
+  compact?: boolean;
+}
+
+const { polyline, title, compact = false } = Astro.props;
+const svgRoute = pointsToSvgPath(polyline, 320, 148, 16);
+const serialized = JSON.stringify(polyline);
+---
+
+<div
+  class:list={[
+    'workout-map-shell relative overflow-hidden rounded-xl border border-hairline bg-zinc-900 select-none',
+    compact ? 'h-52 sm:h-56' : 'h-60 sm:h-72',
+  ]}
+  data-polyline={serialized}
+  data-title={title}
+>
+  <!-- Instant zero-CLS SVG fallback replaced smoothly once Leaflet tiles mount -->
+  {svgRoute && (
+    <div class="workout-map-fallback route-grid-bg absolute inset-0 flex items-center justify-center">
+      <svg
+        viewBox="0 0 320 148"
+        class="w-full h-full p-2"
+        role="img"
+        aria-label={`GPS route map for ${title}`}
+      >
+        <path
+          d={svgRoute.d}
+          fill="none"
+          stroke="#ea580c"
+          stroke-width="2.75"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+        <circle
+          cx={svgRoute.start[0]}
+          cy={svgRoute.start[1]}
+          r="3.5"
+          fill="#10b981"
+          stroke="#ffffff"
+          stroke-width="1.5"
+        />
+        <circle
+          cx={svgRoute.end[0]}
+          cy={svgRoute.end[1]}
+          r="3.5"
+          fill="#18181b"
+          stroke="#ffffff"
+          stroke-width="1.5"
+        />
+      </svg>
+    </div>
+  )}
+
+  <!-- Interactive Leaflet mount target -->
+  <div class="workout-map-canvas absolute inset-0 z-0"></div>
+
+  <!-- Satellite / Map layer toggle pill -->
+  <div
+    class="workout-layer-toggle absolute top-2.5 right-2.5 z-[400] inline-flex rounded-full bg-zinc-950/75 p-0.5 backdrop-blur-md border border-white/15 shadow-sm"
+    role="group"
+    aria-label="Map layer switcher"
+  >
+    <button
+      type="button"
+      data-layer="satellite"
+      class="px-2.5 py-0.5 rounded-full text-[10px] font-medium transition-colors bg-white text-zinc-900 cursor-pointer"
+    >
+      Satellite
+    </button>
+    <button
+      type="button"
+      data-layer="streets"
+      class="px-2.5 py-0.5 rounded-full text-[10px] font-medium transition-colors text-white/80 hover:text-white cursor-pointer"
+    >
+      Map
+    </button>
+  </div>
+
+  <span class="pointer-events-none absolute bottom-2 left-2.5 z-[400] font-mono text-[10px] text-white/90 bg-zinc-950/65 backdrop-blur-xs px-2 py-0.5 rounded-md border border-white/10">
+    Garmin GPS · privacy-trimmed
+  </span>
+</div>
+
+<script>
+  import L from 'leaflet';
+  import 'leaflet/dist/leaflet.css';
+
+  function mountWorkoutMap(shell: HTMLElement) {
+    if (shell.dataset.mounted === 'true') return;
+    shell.dataset.mounted = 'true';
+
+    const canvas = shell.querySelector<HTMLElement>('.workout-map-canvas');
+    const fallback = shell.querySelector<HTMLElement>('.workout-map-fallback');
+    if (!canvas) return;
+
+    let points: [number, number][] = [];
+    try {
+      points = JSON.parse(shell.dataset.polyline || '[]');
+    } catch {
+      return;
+    }
+    if (!Array.isArray(points) || points.length < 2) return;
+
+    const map = L.map(canvas, {
+      zoomControl: true,
+      scrollWheelZoom: false,
+      attributionControl: true,
+      preferCanvas: true,
+    });
+
+    map.attributionControl.setPrefix(false);
+
+    // Default: Esri World Imagery (Overhead Satellite — free, no API key)
+    const satelliteLayer = L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{x}/{y}',
+      {
+        maxZoom: 19,
+        attribution: 'Imagery © Esri',
+      },
+    );
+
+    // Alternate: CartoDB Voyager (Clean editorial street/topo map — free, no API key)
+    const streetsLayer = L.tileLayer(
+      'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+      {
+        maxZoom: 19,
+        subdomains: 'abcd',
+        attribution: '© OSM · CARTO',
+      },
+    );
+
+    satelliteLayer.addTo(map);
+
+    // High-contrast route casing + vibrant orange GPS track
+    const casing = L.polyline(points, {
+      color: '#09090b',
+      weight: 6,
+      opacity: 0.65,
+      lineCap: 'round',
+      lineJoin: 'round',
+    }).addTo(map);
+
+    const route = L.polyline(points, {
+      color: '#fb923c',
+      weight: 3.25,
+      opacity: 0.98,
+      lineCap: 'round',
+      lineJoin: 'round',
+    }).addTo(map);
+
+    // Start (emerald) & Finish (ink) markers
+    L.circleMarker(points[0], {
+      radius: 5,
+      fillColor: '#10b981',
+      color: '#ffffff',
+      weight: 2,
+      fillOpacity: 1,
+    }).addTo(map);
+
+    L.circleMarker(points[points.length - 1], {
+      radius: 5,
+      fillColor: '#18181b',
+      color: '#ffffff',
+      weight: 2,
+      fillOpacity: 1,
+    }).addTo(map);
+
+    const bounds = route.getBounds();
+    if (bounds.isValid()) {
+      map.fitBounds(bounds, { padding: [24, 24], maxZoom: 16 });
+    }
+
+    if (fallback) {
+      fallback.style.display = 'none';
+    }
+
+    // Layer switcher buttons
+    const buttons = shell.querySelectorAll<HTMLButtonElement>(
+      '.workout-layer-toggle button',
+    );
+    buttons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.layer;
+        if (mode === 'satellite') {
+          if (map.hasLayer(streetsLayer)) map.removeLayer(streetsLayer);
+          if (!map.hasLayer(satelliteLayer)) satelliteLayer.addTo(map);
+          casing.setStyle({ color: '#09090b', opacity: 0.65 });
+          route.setStyle({ color: '#fb923c' });
+        } else {
+          if (map.hasLayer(satelliteLayer)) map.removeLayer(satelliteLayer);
+          if (!map.hasLayer(streetsLayer)) streetsLayer.addTo(map);
+          casing.setStyle({ color: '#ffffff', opacity: 0.9 });
+          route.setStyle({ color: '#ea580c' });
+        }
+
+        buttons.forEach((b) => {
+          const active = b === btn;
+          b.className = active
+            ? 'px-2.5 py-0.5 rounded-full text-[10px] font-medium transition-colors bg-white text-zinc-900 cursor-pointer'
+            : 'px-2.5 py-0.5 rounded-full text-[10px] font-medium transition-colors text-white/80 hover:text-white cursor-pointer';
+        });
+      });
+    });
+  }
+
+  function initWorkoutMaps() {
+    const shells = document.querySelectorAll<HTMLElement>('.workout-map-shell');
+    if (shells.length === 0) return;
+
+    if ('IntersectionObserver' in window) {
+      const observer = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (entry.isIntersecting) {
+              mountWorkoutMap(entry.target as HTMLElement);
+              observer.unobserve(entry.target);
+            }
+          }
+        },
+        { rootMargin: '250px' },
+      );
+      shells.forEach((el) => observer.observe(el));
+    } else {
+      shells.forEach(mountWorkoutMap);
+    }
+  }
+
+  initWorkoutMaps();
+</script>

@@ -8,6 +8,7 @@ import type { FeedItemMetadata } from '../lib/types';
 Astro.response.headers.set('Cache-Control', 'no-store');
 
 const isAuthed = isAdminAuthorized(Astro.request, Astro.cookies);
+const siteOrigin = Astro.url.origin;
 
 interface WorkoutRow {
   id: number;
@@ -16,17 +17,40 @@ interface WorkoutRow {
   metadata: FeedItemMetadata | null;
 }
 
+interface BeliRow {
+  id: number;
+  title: string;
+  subtitle: string | null;
+  rating: number | null;
+  occurred_at: string;
+  notes: string | null;
+  image_url: string | null;
+  metadata: FeedItemMetadata | null;
+}
+
 let workouts: WorkoutRow[] = [];
+let beliSpots: BeliRow[] = [];
+
 if (isAuthed) {
   const supabase = getSupabaseAdminClient();
   if (supabase) {
-    const { data } = await supabase
-      .from('feed_items')
-      .select('id, title, occurred_at, metadata')
-      .eq('category', 'fitness')
-      .order('occurred_at', { ascending: false })
-      .limit(25);
-    workouts = (data as WorkoutRow[]) ?? [];
+    const [{ data: wData }, { data: bData }] = await Promise.all([
+      supabase
+        .from('feed_items')
+        .select('id, title, occurred_at, metadata')
+        .eq('category', 'fitness')
+        .order('occurred_at', { ascending: false })
+        .limit(25),
+      supabase
+        .from('feed_items')
+        .select('id, title, subtitle, rating, occurred_at, notes, image_url, metadata')
+        .eq('source', 'beli')
+        .order('rating', { ascending: false, nullsFirst: false })
+        .order('occurred_at', { ascending: false })
+        .limit(60),
+    ]);
+    workouts = (wData as WorkoutRow[]) ?? [];
+    beliSpots = (bData as BeliRow[]) ?? [];
   }
 }
 ---
@@ -36,7 +60,7 @@ if (isAuthed) {
     <section class="mx-auto max-w-md rounded-2xl border border-hairline bg-surface p-6 shadow-xs">
       <h1 class="font-serif text-2xl font-medium text-ink">Admin Sign In</h1>
       <p class="mt-1 text-xs text-muted">
-        Enter your <code class="font-mono bg-stone-100 px-1 py-0.5 rounded">ADMIN_SECRET</code> to upload workout photos or log Beli spots.
+        Enter your <code class="font-mono bg-stone-100 px-1 py-0.5 rounded">ADMIN_SECRET</code> to upload workout photos or manage Beli spots.
       </p>
 
       <form id="login-form" class="mt-5 space-y-3">
@@ -70,7 +94,7 @@ if (isAuthed) {
         <div>
           <h1 class="font-serif text-2xl font-medium text-ink">Feed Admin</h1>
           <p class="text-xs text-muted">
-            Attach workout photos / Aura cards, add Beli spots, or trigger a manual sync.
+            Attach workout photos / Aura cards, manage Beli spots, or trigger a manual sync.
           </p>
         </div>
         <div class="flex items-center gap-2">
@@ -180,7 +204,6 @@ if (isAuthed) {
           </div>
         </form>
 
-        <!-- Existing attached photos preview -->
         {workouts.some((w) => (w.metadata?.photos?.length ?? 0) > 0) && (
           <div class="pt-3 border-t border-hairline space-y-2">
             <h3 class="text-xs font-medium text-muted">Currently Attached Photos</h3>
@@ -223,7 +246,7 @@ if (isAuthed) {
             Beli · Food
           </span>
           <h2 class="mt-1.5 font-serif text-xl font-medium text-ink">
-            Log a Restaurant Recommendation
+            Log a Beli Restaurant Spot
           </h2>
         </div>
 
@@ -260,7 +283,7 @@ if (isAuthed) {
             </div>
           </div>
 
-          <div class="grid gap-3 sm:grid-cols-2">
+          <div class="grid gap-3 sm:grid-cols-4">
             <div>
               <label for="beli-cuisine" class="block text-xs font-medium text-ink mb-1">
                 Cuisine
@@ -269,7 +292,7 @@ if (isAuthed) {
                 id="beli-cuisine"
                 name="cuisine"
                 type="text"
-                placeholder="Bakery / Japanese / Tacos"
+                placeholder="Japanese / Tacos"
                 class="w-full rounded-lg border border-hairline bg-paper px-3 py-2 text-sm text-ink focus:border-ink focus:outline-none"
               />
             </div>
@@ -283,6 +306,65 @@ if (isAuthed) {
                 type="text"
                 placeholder="Mission, SF"
                 class="w-full rounded-lg border border-hairline bg-paper px-3 py-2 text-sm text-ink focus:border-ink focus:outline-none"
+              />
+            </div>
+            <div>
+              <label for="beli-type" class="block text-xs font-medium text-ink mb-1">
+                Category
+              </label>
+              <select
+                id="beli-type"
+                name="spotType"
+                class="w-full rounded-lg border border-hairline bg-paper px-3 py-2 text-sm text-ink focus:border-ink focus:outline-none"
+              >
+                <option value="Restaurant">Restaurant</option>
+                <option value="Cafe">Cafe / Coffee</option>
+                <option value="Bakery">Bakery</option>
+                <option value="Bar">Bar</option>
+                <option value="Dessert">Dessert</option>
+              </select>
+            </div>
+            <div>
+              <label for="beli-price" class="block text-xs font-medium text-ink mb-1">
+                Price Tier
+              </label>
+              <select
+                id="beli-price"
+                name="priceTier"
+                class="w-full rounded-lg border border-hairline bg-paper px-3 py-2 text-sm font-mono text-ink focus:border-ink focus:outline-none"
+              >
+                <option value="">—</option>
+                <option value="$">$</option>
+                <option value="$$">$$</option>
+                <option value="$$$">$$$</option>
+                <option value="$$$$">$$$$</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label for="beli-date" class="block text-xs font-medium text-ink mb-1">
+                Date Visited (defaults to today)
+              </label>
+              <input
+                id="beli-date"
+                name="visitedDate"
+                type="date"
+                class="w-full rounded-lg border border-hairline bg-paper px-3 py-2 text-sm font-mono text-ink focus:border-ink focus:outline-none"
+              />
+            </div>
+            <div>
+              <label for="beli-photos" class="block text-xs font-medium text-ink mb-1">
+                Optional Food Photos (up to 4)
+              </label>
+              <input
+                id="beli-photos"
+                name="photos"
+                type="file"
+                accept="image/*"
+                multiple
+                class="w-full rounded-lg border border-hairline bg-paper px-3 py-1.5 text-xs text-muted file:mr-3 file:rounded-md file:border-0 file:bg-ink file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-white"
               />
             </div>
           </div>
@@ -300,19 +382,6 @@ if (isAuthed) {
             ></textarea>
           </div>
 
-          <div>
-            <label for="beli-photo" class="block text-xs font-medium text-ink mb-1">
-              Optional Photo
-            </label>
-            <input
-              id="beli-photo"
-              name="photo"
-              type="file"
-              accept="image/*"
-              class="w-full rounded-lg border border-hairline bg-paper px-3 py-1.5 text-xs text-muted file:mr-3 file:rounded-md file:border-0 file:bg-ink file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-white"
-            />
-          </div>
-
           <div class="flex items-center gap-3">
             <button
               type="submit"
@@ -324,6 +393,177 @@ if (isAuthed) {
           </div>
         </form>
       </section>
+
+      <!-- Panel 3: Bulk Import Beli History (CSV / Paste / Live Text OCR) -->
+      <section class="rounded-2xl border border-hairline bg-surface p-5 space-y-4">
+        <div>
+          <span class="rounded-md bg-rose-50 border border-rose-200/70 px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-rose-700">
+            Beli Backfill
+          </span>
+          <h2 class="mt-1.5 font-serif text-xl font-medium text-ink">
+            Bulk Import Beli History (CSV, Quick Paste, or Screenshot Text)
+          </h2>
+          <p class="text-xs text-muted leading-relaxed">
+            Seed your existing Beli list in seconds: upload a CSV from Beli support, paste pipe-separated lines (<code class="font-mono bg-stone-100 px-1 rounded">Name | 9.4 | Cuisine | Neighborhood | Notes</code>), or copy-paste iOS Live Text from a Beli "Been" screenshot.
+          </p>
+        </div>
+
+        <form id="beli-import-form" class="space-y-3">
+          <div>
+            <label for="beli-csv" class="block text-xs font-medium text-ink mb-1">
+              Option A: Upload CSV
+            </label>
+            <input
+              id="beli-csv"
+              name="file"
+              type="file"
+              accept=".csv,text/csv"
+              class="w-full rounded-lg border border-hairline bg-paper px-3 py-1.5 text-xs text-muted file:mr-3 file:rounded-md file:border-0 file:bg-ink file:px-2.5 file:py-1 file:text-xs file:font-medium file:text-white"
+            />
+          </div>
+
+          <div>
+            <label for="beli-raw-text" class="block text-xs font-medium text-ink mb-1">
+              Option B: Quick Paste or Beli Screenshot Text
+            </label>
+            <textarea
+              id="beli-raw-text"
+              name="rawText"
+              rows="4"
+              placeholder={"Tartine Manufactory | 9.4 | Bakery | Mission, SF | Morning bun\nNopa | 9.1 | New American | NoPa, SF | Pork chop & custard French toast"}
+              class="w-full rounded-lg border border-hairline bg-paper px-3 py-2 font-mono text-xs text-ink focus:border-ink focus:outline-none"
+            ></textarea>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2.5">
+            <button
+              id="beli-preview-btn"
+              type="submit"
+              class="rounded-lg border border-ink bg-surface px-4 py-2 text-xs font-medium text-ink hover:bg-stone-100 transition-colors cursor-pointer"
+            >
+              Preview Parsed Spots
+            </button>
+            <button
+              id="beli-confirm-import-btn"
+              type="button"
+              class="hidden rounded-lg bg-ink px-4 py-2 text-xs font-medium text-white hover:opacity-90 transition-opacity cursor-pointer"
+            >
+              Import All Spots
+            </button>
+            <span id="beli-import-msg" class="text-xs text-muted"></span>
+          </div>
+        </form>
+
+        <div id="beli-preview-wrap" class="hidden overflow-x-auto rounded-lg border border-hairline">
+          <table class="w-full text-left text-xs">
+            <thead class="bg-stone-50 border-b border-hairline text-[11px] text-muted">
+              <tr>
+                <th class="px-3 py-2 font-medium">Restaurant</th>
+                <th class="px-3 py-2 font-medium">Score</th>
+                <th class="px-3 py-2 font-medium">Cuisine</th>
+                <th class="px-3 py-2 font-medium">Location</th>
+                <th class="px-3 py-2 font-medium">Notes</th>
+              </tr>
+            </thead>
+            <tbody id="beli-preview-body" class="divide-y divide-hairline bg-surface"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Panel 4: Manage Saved Beli Spots -->
+      <section class="rounded-2xl border border-hairline bg-surface p-5 space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="font-serif text-xl font-medium text-ink">
+              Manage Saved Beli Spots ({beliSpots.length})
+            </h2>
+            <p class="text-xs text-muted">
+              Update scores anytime your Beli rankings shift, or remove test entries.
+            </p>
+          </div>
+          {beliSpots.length > 0 && (
+            <a
+              href="/?category=food&sort=top"
+              class="text-xs font-medium text-muted hover:text-ink underline decoration-hairline underline-offset-2"
+            >
+              View Top Rated ↗
+            </a>
+          )}
+        </div>
+
+        {beliSpots.length === 0 ? (
+          <p class="text-xs text-muted py-2">
+            No Beli spots saved yet. Add one above or use Bulk Import!
+          </p>
+        ) : (
+          <div class="divide-y divide-hairline border border-hairline rounded-xl overflow-hidden">
+            {beliSpots.map((spot) => (
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3.5 py-2.5 bg-surface">
+                <div class="min-w-0">
+                  <p class="text-sm font-medium text-ink truncate">{spot.title}</p>
+                  <p class="text-[11px] text-muted truncate">
+                    {spot.subtitle || 'No location'} · {formatShortDate(spot.occurred_at)}
+                  </p>
+                </div>
+
+                <div class="flex items-center gap-2 shrink-0">
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    max="10"
+                    value={spot.rating ?? ''}
+                    data-score-input={spot.id}
+                    aria-label={`Score for ${spot.title}`}
+                    class="w-16 rounded-md border border-hairline bg-paper px-2 py-1 font-mono text-xs text-ink"
+                  />
+                  <button
+                    type="button"
+                    data-save-beli={spot.id}
+                    class="rounded-md border border-hairline bg-stone-50 px-2.5 py-1 text-[11px] font-medium text-ink hover:border-zinc-400 cursor-pointer"
+                  >
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    data-delete-beli={spot.id}
+                    class="rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-medium text-rose-700 hover:bg-rose-100 cursor-pointer"
+                  >
+                    Delete
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <!-- Panel 5: 10-Second iPhone Shortcut Recipe -->
+      <details class="rounded-2xl border border-hairline bg-surface p-5">
+        <summary class="cursor-pointer font-serif text-lg font-medium text-ink">
+          iPhone Shortcut Setup (Log Beli Spots in 10 Seconds)
+        </summary>
+        <div class="mt-3 space-y-2.5 text-xs text-zinc-700 leading-relaxed">
+          <p>
+            Create a Shortcut on your iPhone (works right from the Share Sheet after taking a Beli screenshot):
+          </p>
+          <ol class="list-decimal pl-5 space-y-1.5">
+            <li>Action 1: <strong>Extract Text from Image</strong> (on Shortcut Input / Latest Screenshot) → saves OCR text automatically for free.</li>
+            <li>Action 2 *(optional)*: <strong>Ask for Input</strong> ("Quick tasting notes?").</li>
+            <li>Action 3: <strong>Get Contents of URL</strong>:
+              <ul class="list-disc pl-5 mt-1 font-mono text-[11px] space-y-0.5 text-muted">
+                <li>URL: <span class="text-ink">{siteOrigin}/api/admin/beli</span></li>
+                <li>Method: <span class="text-ink">POST</span></li>
+                <li>Header: <span class="text-ink">Authorization: Bearer &lt;YOUR_ADMIN_SECRET&gt;</span></li>
+                <li>Request Body (JSON): <span class="text-ink">{'{"rawOcrText": "<Extracted Text>", "notes": "<Provided Input>"}'}</span></li>
+              </ul>
+            </li>
+          </ol>
+          <p class="text-[11px] text-muted">
+            Tip: You can also pass <code class="font-mono bg-stone-100 px-1 rounded">photoBase64</code> (from Apple Shortcuts' <em>Base64 Encode</em> action) to attach a dish photo directly from your camera roll!
+          </p>
+        </div>
+      </details>
     </div>
   )}
 </BaseLayout>
@@ -458,13 +698,137 @@ if (isAuthed) {
       });
       const data = await parseResponse(res);
       if (res.ok && data.ok) {
-        if (msg) msg.textContent = `Added "${data.item.title}" to your stream!`;
-        beliForm.reset();
+        if (msg) msg.textContent = `Added "${data.item.title}"! Reloading...`;
+        setTimeout(() => window.location.reload(), 500);
       } else if (msg) {
         msg.textContent = data.error || `Failed to add restaurant (HTTP ${res.status}).`;
       }
     } catch (err) {
       if (msg) msg.textContent = err instanceof Error ? err.message : 'Network error.';
     }
+  });
+
+  // Bulk Beli import (dry-run preview -> confirm upsert)
+  let previewedBeliItems: unknown[] = [];
+  const beliImportForm = document.getElementById('beli-import-form') as HTMLFormElement | null;
+  const confirmImportBtn = document.getElementById('beli-confirm-import-btn') as HTMLButtonElement | null;
+  const previewWrap = document.getElementById('beli-preview-wrap');
+  const previewBody = document.getElementById('beli-preview-body');
+  const importMsg = document.getElementById('beli-import-msg');
+
+  beliImportForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (importMsg) importMsg.textContent = 'Parsing...';
+    const formData = new FormData(beliImportForm);
+    formData.set('dryRun', 'true');
+
+    try {
+      const res = await fetch('/api/admin/beli-import', {
+        method: 'POST',
+        credentials: 'same-origin',
+        body: formData,
+      });
+      const data = await parseResponse(res);
+      if (!res.ok || !data.ok) {
+        if (importMsg) importMsg.textContent = data.error || 'Parse failed.';
+        return;
+      }
+
+      previewedBeliItems = data.items || [];
+      if (previewBody) {
+        previewBody.textContent = '';
+        for (const item of data.items) {
+          const tr = document.createElement('tr');
+          const cells = [
+            item.name || '',
+            item.rating !== null && item.rating !== undefined ? String(item.rating) : '—',
+            [item.priceTier, item.cuisine].filter(Boolean).join(' · ') || '—',
+            item.location || '—',
+            item.notes || '—',
+          ];
+          cells.forEach((val, idx) => {
+            const td = document.createElement('td');
+            td.className = idx === 1 ? 'px-3 py-2 font-mono font-medium' : 'px-3 py-2';
+            td.textContent = val;
+            tr.appendChild(td);
+          });
+          previewBody.appendChild(tr);
+        }
+      }
+      previewWrap?.classList.remove('hidden');
+      confirmImportBtn?.classList.remove('hidden');
+      if (confirmImportBtn) {
+        confirmImportBtn.textContent = `Import ${previewedBeliItems.length} Spot${previewedBeliItems.length === 1 ? '' : 's'}`;
+      }
+      if (importMsg) {
+        importMsg.textContent = `Found ${previewedBeliItems.length} spot(s). Review below and click Import.`;
+      }
+    } catch (err) {
+      if (importMsg) importMsg.textContent = err instanceof Error ? err.message : 'Network error.';
+    }
+  });
+
+  confirmImportBtn?.addEventListener('click', async () => {
+    if (previewedBeliItems.length === 0) return;
+    confirmImportBtn.disabled = true;
+    if (importMsg) importMsg.textContent = 'Importing into Supabase...';
+    try {
+      const res = await fetch('/api/admin/beli-import', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dryRun: false, items: previewedBeliItems }),
+      });
+      const data = await parseResponse(res);
+      if (res.ok && data.ok) {
+        if (importMsg) importMsg.textContent = `Imported ${data.importedCount} Beli spot(s)! Reloading...`;
+        setTimeout(() => window.location.reload(), 600);
+      } else if (importMsg) {
+        importMsg.textContent = data.error || 'Import failed.';
+      }
+    } finally {
+      confirmImportBtn.disabled = false;
+    }
+  });
+
+  // Inline Beli score save & delete
+  document.querySelectorAll<HTMLButtonElement>('[data-save-beli]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = Number(btn.dataset.saveBeli);
+      const input = document.querySelector<HTMLInputElement>(`[data-score-input="${id}"]`);
+      btn.disabled = true;
+      btn.textContent = '...';
+      try {
+        const res = await fetch('/api/admin/beli', {
+          method: 'PATCH',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id, rating: input?.value ?? null }),
+        });
+        btn.textContent = res.ok ? 'Saved' : 'Error';
+        setTimeout(() => {
+          btn.textContent = 'Save';
+          btn.disabled = false;
+        }, 900);
+      } catch {
+        btn.textContent = 'Error';
+        btn.disabled = false;
+      }
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-delete-beli]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = Number(btn.dataset.deleteBeli);
+      if (!confirm('Delete this Beli spot from your feed?')) return;
+      btn.disabled = true;
+      const res = await fetch('/api/admin/beli', {
+        method: 'DELETE',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id }),
+      });
+      if (res.ok) window.location.reload();
+    });
   });
 </script>

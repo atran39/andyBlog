@@ -83,7 +83,7 @@ async function fetchActivityPolyline(
     if (points.length < 6) return undefined;
     const trimmed = trimPrivacyZones(points, trimMeters);
     if (trimmed.length < 4) return undefined;
-    return simplifyPath(trimmed, 90);
+    return simplifyPath(trimmed, 200);
   } catch {
     return undefined;
   }

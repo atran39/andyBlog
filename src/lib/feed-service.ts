@@ -39,9 +39,11 @@ export interface UnifiedFeedResult {
 
 export async function getUnifiedFeed(options?: {
   category?: FeedCategory | 'all';
+  sort?: 'recent' | 'top';
   limit?: number;
 }): Promise<UnifiedFeedResult> {
   const activeCategory = options?.category ?? 'all';
+  const sort = options?.sort ?? 'recent';
   const limit = options?.limit ?? 40;
 
   // 1. Load local MDX blog posts from Astro Content Collections
@@ -134,6 +136,15 @@ export async function getUnifiedFeed(options?: {
     activeCategory === 'all'
       ? merged
       : merged.filter((item) => item.category === activeCategory);
+
+  if (sort === 'top') {
+    filtered.sort((a, b) => {
+      const ra = a.rating ?? -1;
+      const rb = b.rating ?? -1;
+      if (rb !== ra) return rb - ra;
+      return new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime();
+    });
+  }
 
   return {
     items: filtered.slice(0, limit),

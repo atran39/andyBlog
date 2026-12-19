@@ -29,18 +29,33 @@ const activeCategory: FeedCategory | 'all' = validCategories.has(
   ? (rawCategory as FeedCategory)
   : 'all';
 
+const rawSort = Astro.url.searchParams.get('sort') ?? 'recent';
+const activeSort: 'recent' | 'top' =
+  rawSort === 'top' && (activeCategory === 'food' || activeCategory === 'movies' || activeCategory === 'books')
+    ? 'top'
+    : 'recent';
+
 const rawLimit = Number(Astro.url.searchParams.get('limit') ?? '25');
 const limit = Number.isFinite(rawLimit)
   ? Math.min(Math.max(rawLimit, 10), 100)
   : 25;
 
-const feed = await getUnifiedFeed({ category: activeCategory, limit });
+const feed = await getUnifiedFeed({
+  category: activeCategory,
+  sort: activeSort,
+  limit,
+});
 const hasMore = feed.totalCount > feed.items.length;
 const nextLimit = Math.min(limit + 25, 100);
-const nextHref =
-  activeCategory === 'all'
-    ? `/?limit=${nextLimit}`
-    : `/?category=${activeCategory}&limit=${nextLimit}`;
+const nextParams = new URLSearchParams();
+if (activeCategory !== 'all') nextParams.set('category', activeCategory);
+if (activeSort === 'top') nextParams.set('sort', 'top');
+nextParams.set('limit', String(nextLimit));
+const nextHref = `/?${nextParams.toString()}`;
+const showSortToggle =
+  activeCategory === 'food' ||
+  activeCategory === 'movies' ||
+  activeCategory === 'books';
 ---
 
 <BaseLayout>
@@ -55,6 +70,42 @@ const nextHref =
   )}
 
   <FilterBar activeCategory={activeCategory} counts={feed.categoryCounts} />
+
+  {showSortToggle && (
+    <div class="mb-4 flex items-center justify-between text-xs text-muted">
+      <span>
+        {activeCategory === 'food'
+          ? 'Beli Ranked Spots'
+          : activeCategory === 'movies'
+            ? 'Letterboxd Films'
+            : 'Hardcover Books'}
+      </span>
+      <div class="inline-flex rounded-full border border-hairline bg-surface p-0.5">
+        <a
+          href={`/?category=${activeCategory}`}
+          class:list={[
+            'rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors',
+            activeSort === 'recent'
+              ? 'bg-ink text-white'
+              : 'text-muted hover:text-ink',
+          ]}
+        >
+          Recent
+        </a>
+        <a
+          href={`/?category=${activeCategory}&sort=top`}
+          class:list={[
+            'rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors',
+            activeSort === 'top'
+              ? 'bg-ink text-white'
+              : 'text-muted hover:text-ink',
+          ]}
+        >
+          Top Rated
+        </a>
+      </div>
+    </div>
+  )}
 
   {feed.items.length === 0 ? (
     <div class="rounded-2xl border border-hairline bg-surface p-10 text-center">
