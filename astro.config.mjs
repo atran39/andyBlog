@@ -8,6 +8,9 @@ export default defineConfig({
   output: 'server',
   adapter: vercel(),
   integrations: [mdx()],
+  security: {
+    checkOrigin: false,
+  },
   vite: {
     plugins: [/** @type {any} */ (tailwindcss())],
   },

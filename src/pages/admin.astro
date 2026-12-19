@@ -364,23 +364,60 @@ if (isAuthed) {
 </BaseLayout>
 
 <script>
+  async function parseResponse(res: Response) {
+    const text = await res.text();
+    try {
+      return JSON.parse(text);
+    } catch {
+      return { ok: false, error: text || `HTTP ${res.status}` };
+    }
+  }
+
   const loginForm = document.getElementById('login-form') as HTMLFormElement | null;
   loginForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const msg = document.getElementById('login-msg');
-    const formData = new FormData(loginForm);
-    const res = await fetch('/api/admin/login', { method: 'POST', body: formData });
-    const data = await res.json();
-    if (res.ok && data.ok) {
-      window.location.reload();
-    } else if (msg) {
-      msg.textContent = data.error || 'Sign in failed.';
-      msg.classList.remove('hidden');
+    const btn = loginForm.querySelector<HTMLButtonElement>('button[type="submit"]');
+    const secretInput = loginForm.querySelector<HTMLInputElement>('input[name="secret"]');
+    const secret = secretInput?.value.trim() ?? '';
+
+    if (msg) msg.classList.add('hidden');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Signing in...';
+    }
+
+    try {
+      const res = await fetch('/api/admin/login', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ secret }),
+      });
+      const data = await parseResponse(res);
+      if (res.ok && data.ok) {
+        window.location.reload();
+        return;
+      }
+      if (msg) {
+        msg.textContent = data.error || `Sign in failed (HTTP ${res.status}).`;
+        msg.classList.remove('hidden');
+      }
+    } catch (err) {
+      if (msg) {
+        msg.textContent = err instanceof Error ? err.message : 'Network error.';
+        msg.classList.remove('hidden');
+      }
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Sign In';
+      }
     }
   });
 
   document.getElementById('logout-btn')?.addEventListener('click', async () => {
-    await fetch('/api/admin/login', { method: 'DELETE' });
+    await fetch('/api/admin/login', { method: 'DELETE', credentials: 'same-origin' });
     window.location.reload();
   });
 
@@ -390,8 +427,11 @@ if (isAuthed) {
     btn.disabled = true;
     btn.textContent = 'Syncing...';
     try {
-      const res = await fetch('/api/admin/trigger-sync', { method: 'POST' });
-      const data = await res.json();
+      const res = await fetch('/api/admin/trigger-sync', {
+        method: 'POST',
+        credentials: 'same-origin',
+      });
+      const data = await parseResponse(res);
       if (out) {
         out.textContent = JSON.stringify(data, null, 2);
         out.classList.remove('hidden');
@@ -407,16 +447,21 @@ if (isAuthed) {
     e.preventDefault();
     const msg = document.getElementById('workout-msg');
     if (msg) msg.textContent = 'Uploading...';
-    const res = await fetch('/api/admin/workout-photo', {
-      method: 'POST',
-      body: new FormData(workoutForm),
-    });
-    const data = await res.json();
-    if (res.ok && data.ok) {
-      if (msg) msg.textContent = `Uploaded ${data.uploadedCount} photo(s)! Reloading...`;
-      setTimeout(() => window.location.reload(), 600);
-    } else if (msg) {
-      msg.textContent = data.error || 'Upload failed.';
+    try {
+      const res = await fetch('/api/admin/workout-photo', {
+        method: 'POST',
+        credentials: 'same-origin',
+        body: new FormData(workoutForm),
+      });
+      const data = await parseResponse(res);
+      if (res.ok && data.ok) {
+        if (msg) msg.textContent = `Uploaded ${data.uploadedCount} photo(s)! Reloading...`;
+        setTimeout(() => window.location.reload(), 600);
+      } else if (msg) {
+        msg.textContent = data.error || `Upload failed (HTTP ${res.status}).`;
+      }
+    } catch (err) {
+      if (msg) msg.textContent = err instanceof Error ? err.message : 'Upload error.';
     }
   });
 
@@ -427,6 +472,7 @@ if (isAuthed) {
       btn.disabled = true;
       const res = await fetch('/api/admin/workout-photo', {
         method: 'DELETE',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ feedItemId, photoId }),
       });
@@ -439,16 +485,21 @@ if (isAuthed) {
     e.preventDefault();
     const msg = document.getElementById('beli-msg');
     if (msg) msg.textContent = 'Saving...';
-    const res = await fetch('/api/admin/beli', {
-      method: 'POST',
-      body: new FormData(beliForm),
-    });
-    const data = await res.json();
-    if (res.ok && data.ok) {
-      if (msg) msg.textContent = `Added "${data.item.title}" to your stream!`;
-      beliForm.reset();
-    } else if (msg) {
-      msg.textContent = data.error || 'Failed to add restaurant.';
+    try {
+      const res = await fetch('/api/admin/beli', {
+        method: 'POST',
+        credentials: 'same-origin',
+        body: new FormData(beliForm),
+      });
+      const data = await parseResponse(res);
+      if (res.ok && data.ok) {
+        if (msg) msg.textContent = `Added "${data.item.title}" to your stream!`;
+        beliForm.reset();
+      } else if (msg) {
+        msg.textContent = data.error || `Failed to add restaurant (HTTP ${res.status}).`;
+      }
+    } catch (err) {
+      if (msg) msg.textContent = err instanceof Error ? err.message : 'Network error.';
     }
   });
 
@@ -457,16 +508,21 @@ if (isAuthed) {
     e.preventDefault();
     const msg = document.getElementById('goodreads-msg');
     if (msg) msg.textContent = 'Importing CSV...';
-    const res = await fetch('/api/admin/goodreads-import', {
-      method: 'POST',
-      body: new FormData(goodreadsForm),
-    });
-    const data = await res.json();
-    if (res.ok && data.ok) {
-      if (msg) msg.textContent = `Imported ${data.importedCount} books into your stream!`;
-      goodreadsForm.reset();
-    } else if (msg) {
-      msg.textContent = data.error || 'Import failed.';
+    try {
+      const res = await fetch('/api/admin/goodreads-import', {
+        method: 'POST',
+        credentials: 'same-origin',
+        body: new FormData(goodreadsForm),
+      });
+      const data = await parseResponse(res);
+      if (res.ok && data.ok) {
+        if (msg) msg.textContent = `Imported ${data.importedCount} books into your stream!`;
+        goodreadsForm.reset();
+      } else if (msg) {
+        msg.textContent = data.error || `Import failed (HTTP ${res.status}).`;
+      }
+    } catch (err) {
+      if (msg) msg.textContent = err instanceof Error ? err.message : 'Network error.';
     }
   });
 </script>

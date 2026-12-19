@@ -32,10 +32,14 @@ export const POST: APIRoute = async ({ request, cookies, url }) => {
     );
   }
 
+  const isHttps =
+    url.protocol === 'https:' ||
+    request.headers.get('x-forwarded-proto') === 'https';
+
   cookies.set(ADMIN_COOKIE_NAME, computeAdminCookieToken(expected), {
     httpOnly: true,
     sameSite: 'lax',
-    secure: url.protocol === 'https:',
+    secure: isHttps,
     path: '/',
     maxAge: 60 * 60 * 24 * 30, // 30 days
   });
