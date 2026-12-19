@@ -100,10 +100,12 @@ function collapseConsecutiveMusic(items: UnifiedFeedItem[]): UnifiedFeedItem[] {
   return result;
 }
 
-export interface TimelineRange {
-  minIso: string;
-  maxIso: string;
-  years: number[];
+export interface TimelineBucket {
+  token: string; // YYYY-MM
+  label: string; // e.g., "Nov 2024"
+  year: number;
+  month: number;
+  count: number;
 }
 
 export interface UnifiedFeedResult {
@@ -111,8 +113,10 @@ export interface UnifiedFeedResult {
   totalCount: number;
   nextOffset: number;
   hasMore: boolean;
+  hasNewer: boolean;
+  newestItemIso: string | null;
   remainingCount: number;
-  timelineRange: TimelineRange | null;
+  timelineBuckets: TimelineBucket[];
   categoryCounts: Record<FeedCategory | 'all', number>;
   latestMetric: DailyMetric | null;
   usingMockData: boolean;
@@ -130,11 +134,14 @@ const DB_CATEGORIES: Exclude<FeedCategory, 'writing'>[] = [
 const SELECT_COLUMNS =
   'id, source, external_id, category, title, subtitle, rating, occurred_at, url, image_url, notes, metadata';
 
-/**
- * Parses a timeline jump token (`YYYY-MM` or `YYYY`) into an exclusive upper-bound
- * ISO timestamp so jumping to `2024-09` shows September 2024 and flows seamlessly
- * backward into earlier months.
- */
+function formatMonthLabel(year: number, month: number): string {
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(Date.UTC(year, month - 1, 15)));
+}
+
 export function parseTimelineJump(at?: string | null): {
   token: string | null;
   beforeIso: string | null;
@@ -177,24 +184,49 @@ export function parseTimelineJump(at?: string | null): {
   return { token: null, beforeIso: null, label: null };
 }
 
-function buildTimelineRange(minIso?: string | null, maxIso?: string | null): TimelineRange | null {
-  if (!minIso || !maxIso) return null;
-  const minYear = new Date(minIso).getUTCFullYear();
-  const maxYear = new Date(maxIso).getUTCFullYear();
-  if (!Number.isFinite(minYear) || !Number.isFinite(maxYear) || maxYear < minYear) {
-    return null;
+function mergeTimelineBuckets(
+  dbRows: Array<{ ym: string; entry_count: number }>,
+  blogItems: UnifiedFeedItem[],
+  includeBlogs: boolean,
+): TimelineBucket[] {
+  const counts = new Map<string, number>();
+
+  for (const r of dbRows) {
+    if (!r.ym) continue;
+    counts.set(r.ym, (counts.get(r.ym) ?? 0) + Number(r.entry_count ?? 0));
   }
-  const years: number[] = [];
-  for (let y = maxYear; y >= minYear; y--) {
-    years.push(y);
+
+  if (includeBlogs) {
+    for (const b of blogItems) {
+      const d = new Date(b.occurredAt);
+      if (Number.isNaN(d.getTime())) continue;
+      const ym = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+      counts.set(ym, (counts.get(ym) ?? 0) + 1);
+    }
   }
-  return { minIso, maxIso, years };
+
+  return [...counts.entries()]
+    .filter(([, count]) => count > 0)
+    .sort(([a], [b]) => b.localeCompare(a))
+    .map(([token, count]) => {
+      const [yStr, mStr] = token.split('-');
+      const year = Number(yStr);
+      const month = Number(mStr);
+      return {
+        token,
+        label: formatMonthLabel(year, month),
+        year,
+        month,
+        count,
+      };
+    });
 }
 
 export async function getUnifiedFeed(options?: {
   category?: FeedCategory | 'all';
   sort?: 'recent' | 'top';
   at?: string | null;
+  after?: string | null;
   offset?: number;
   limit?: number;
 }): Promise<UnifiedFeedResult> {
@@ -202,10 +234,16 @@ export async function getUnifiedFeed(options?: {
   const sort = options?.sort ?? 'recent';
   const { beforeIso } = parseTimelineJump(options?.at);
   const beforeMs = beforeIso ? new Date(beforeIso).getTime() : null;
+  const afterDate = options?.after ? new Date(options.after) : null;
+  const afterIso =
+    afterDate && !Number.isNaN(afterDate.getTime())
+      ? afterDate.toISOString()
+      : null;
+  const afterMs = afterIso ? new Date(afterIso).getTime() : null;
   const offset = Math.max(0, options?.offset ?? 0);
   const limit = options?.limit ?? 20;
 
-  // 1. Load local MDX blog posts from Astro Content Collections
+  // 1. Load local MDX blog posts
   const posts = await getCollection('blog', ({ data }) => !data.draft);
   const allBlogItems: UnifiedFeedItem[] = posts
     .map((post) => ({
@@ -229,46 +267,34 @@ export async function getUnifiedFeed(options?: {
         new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime(),
     );
 
-  const blogItems = beforeMs
-    ? allBlogItems.filter((b) => new Date(b.occurredAt).getTime() < beforeMs)
-    : allBlogItems;
-
   const supabase = getSupabasePublicClient();
 
-  // 2. Query Supabase with indexed cursor jump, DB-side pagination & exact counts
   if (supabase) {
     try {
-      const makeRangeBoundQuery = (ascending: boolean) => {
-        let q = supabase
-          .from('feed_items')
-          .select('occurred_at')
-          .order('occurred_at', { ascending })
-          .limit(1);
-        if (activeCategory !== 'all' && activeCategory !== 'writing') {
-          q = q.eq('category', activeCategory);
-        }
-        return q.maybeSingle<{ occurred_at: string }>();
-      };
+      const rpcCategory =
+        activeCategory === 'all' || activeCategory === 'writing'
+          ? null
+          : activeCategory;
 
-      const [metricRes, earliestRes, latestRes, ...countResults] =
-        await Promise.all([
+      const [metricRes, bucketsRes, ...countResults] = await Promise.all([
+        supabase
+          .from('daily_metrics')
+          .select(
+            'date, sleep_secs, resting_hr, hrv, ctl, atl, readiness, metadata',
+          )
+          .order('date', { ascending: false })
+          .limit(1)
+          .maybeSingle<DailyMetric>(),
+        activeCategory === 'writing'
+          ? Promise.resolve({ data: [] as Array<{ ym: string; entry_count: number }> })
+          : supabase.rpc('get_timeline_months', { p_category: rpcCategory }),
+        ...DB_CATEGORIES.map((cat) =>
           supabase
-            .from('daily_metrics')
-            .select(
-              'date, sleep_secs, resting_hr, hrv, ctl, atl, readiness, metadata',
-            )
-            .order('date', { ascending: false })
-            .limit(1)
-            .maybeSingle<DailyMetric>(),
-          makeRangeBoundQuery(true),
-          makeRangeBoundQuery(false),
-          ...DB_CATEGORIES.map((cat) =>
-            supabase
-              .from('feed_items')
-              .select('id', { count: 'exact', head: true })
-              .eq('category', cat),
-          ),
-        ]);
+            .from('feed_items')
+            .select('id', { count: 'exact', head: true })
+            .eq('category', cat),
+        ),
+      ]);
 
       const categoryCounts: Record<FeedCategory | 'all', number> = {
         all: allBlogItems.length,
@@ -291,29 +317,149 @@ export async function getUnifiedFeed(options?: {
 
       if (dbTotal > 0) {
         const latestMetric = metricRes.data ?? null;
+        const timelineBuckets = mergeTimelineBuckets(
+          (bucketsRes.data as Array<{ ym: string; entry_count: number }>) ?? [],
+          allBlogItems,
+          activeCategory === 'all' || activeCategory === 'writing',
+        );
 
-        // Determine timeline range for the current view (category-aware!)
-        let minIso = earliestRes.data?.occurred_at ?? null;
-        let maxIso = latestRes.data?.occurred_at ?? null;
-        if (activeCategory === 'all' || activeCategory === 'writing') {
-          for (const b of allBlogItems) {
-            if (!minIso || b.occurredAt < minIso) minIso = b.occurredAt;
-            if (!maxIso || b.occurredAt > maxIso) maxIso = b.occurredAt;
+        const checkHasNewer = async (newestIso: string | null): Promise<boolean> => {
+          if (!newestIso) return false;
+          const newestMs = new Date(newestIso).getTime();
+          if (
+            (activeCategory === 'all' || activeCategory === 'writing') &&
+            allBlogItems.some((b) => new Date(b.occurredAt).getTime() > newestMs)
+          ) {
+            return true;
           }
+          if (activeCategory === 'writing') return false;
+          let q = supabase
+            .from('feed_items')
+            .select('id', { count: 'exact', head: true })
+            .gt('occurred_at', newestIso);
+          if (activeCategory !== 'all') q = q.eq('category', activeCategory);
+          const { count } = await q;
+          return (count ?? 0) > 0;
+        };
+
+        // --- Mode A: Bi-directional "Load newer entries ↑" (`after` ISO cursor) ---
+        if (afterIso && afterMs !== null) {
+          if (activeCategory === 'writing') {
+            const newerBlogs = allBlogItems
+              .filter((b) => new Date(b.occurredAt).getTime() > afterMs)
+              .sort(
+                (a, b) =>
+                  new Date(a.occurredAt).getTime() -
+                  new Date(b.occurredAt).getTime(),
+              );
+            const taken = newerBlogs.slice(0, limit).reverse();
+            const hasNewer = newerBlogs.length > taken.length;
+            return {
+              items: taken,
+              totalCount: allBlogItems.length,
+              nextOffset: 0,
+              hasMore: false,
+              hasNewer,
+              newestItemIso: taken[0]?.occurredAt ?? afterIso,
+              remainingCount: 0,
+              timelineBuckets,
+              categoryCounts,
+              latestMetric,
+              usingMockData: false,
+            };
+          }
+
+          if (activeCategory !== 'all') {
+            const { data: rows } = await supabase
+              .from('feed_items')
+              .select(SELECT_COLUMNS)
+              .eq('category', activeCategory)
+              .gt('occurred_at', afterIso)
+              .order('occurred_at', { ascending: true })
+              .limit(limit + 1);
+
+            const list = ((rows as DbFeedItem[]) ?? []).map(mapDbRowToUnified);
+            const hasNewer = list.length > limit;
+            const page = list.slice(0, limit).reverse();
+            return {
+              items: page,
+              totalCount: categoryCounts[activeCategory],
+              nextOffset: 0,
+              hasMore: false,
+              hasNewer,
+              newestItemIso: page[0]?.occurredAt ?? afterIso,
+              remainingCount: 0,
+              timelineBuckets,
+              categoryCounts,
+              latestMetric,
+              usingMockData: false,
+            };
+          }
+
+          // 'All' stream upward fetch (ASC from `afterIso`, then reverse & collapse music)
+          const { data: rows } = await supabase
+            .from('feed_items')
+            .select(SELECT_COLUMNS)
+            .gt('occurred_at', afterIso)
+            .order('occurred_at', { ascending: true })
+            .limit(180);
+
+          const ascDb = ((rows as DbFeedItem[]) ?? []).map(mapDbRowToUnified);
+          const dbExhaustedUpward = ascDb.length < 180;
+          const newestFetchedMs =
+            ascDb.length > 0
+              ? new Date(ascDb[ascDb.length - 1].occurredAt).getTime()
+              : Infinity;
+
+          const relevantBlogs = allBlogItems.filter((b) => {
+            const t = new Date(b.occurredAt).getTime();
+            return t > afterMs && (dbExhaustedUpward || t <= newestFetchedMs);
+          });
+
+          const mergedDesc = [...relevantBlogs, ...ascDb].sort(
+            (a, b) =>
+              new Date(b.occurredAt).getTime() -
+              new Date(a.occurredAt).getTime(),
+          );
+          const collapsedDesc = collapseConsecutiveMusic(mergedDesc);
+          // Take the `limit` entries closest to `afterIso` (i.e. tail of desc array)
+          const page = collapsedDesc.slice(Math.max(0, collapsedDesc.length - limit));
+          const hasNewer = !dbExhaustedUpward || collapsedDesc.length > limit;
+
+          return {
+            items: page,
+            totalCount: categoryCounts.all,
+            nextOffset: 0,
+            hasMore: false,
+            hasNewer,
+            newestItemIso: page[0]?.occurredAt ?? afterIso,
+            remainingCount: 0,
+            timelineBuckets,
+            categoryCounts,
+            latestMetric,
+            usingMockData: false,
+          };
         }
-        const timelineRange = buildTimelineRange(minIso, maxIso);
+
+        // --- Mode B: Standard / Timeline-jump downward fetch ---
+        const blogItems = beforeMs
+          ? allBlogItems.filter((b) => new Date(b.occurredAt).getTime() < beforeMs)
+          : allBlogItems;
 
         if (activeCategory === 'writing') {
           const slice = blogItems.slice(offset, offset + limit);
           const nextOffset = offset + slice.length;
           const remaining = Math.max(0, blogItems.length - nextOffset);
+          const newestItemIso = slice[0]?.occurredAt ?? null;
           return {
             items: slice,
             totalCount: blogItems.length,
             nextOffset,
             hasMore: remaining > 0,
+            hasNewer: Boolean(beforeIso) && (await checkHasNewer(newestItemIso)),
+            newestItemIso,
             remainingCount: remaining,
-            timelineRange,
+            timelineBuckets,
             categoryCounts,
             latestMetric,
             usingMockData: false,
@@ -348,20 +494,25 @@ export async function getUnifiedFeed(options?: {
             const nextOffset = offset + mapped.length;
             const totalMatched = count ?? categoryCounts[activeCategory];
             const remaining = Math.max(0, totalMatched - nextOffset);
+            const newestItemIso = mapped[0]?.occurredAt ?? null;
             return {
               items: mapped,
               totalCount: totalMatched,
               nextOffset,
               hasMore: remaining > 0,
+              hasNewer:
+                offset === 0 &&
+                Boolean(beforeIso) &&
+                (await checkHasNewer(newestItemIso)),
+              newestItemIso,
               remainingCount: remaining,
-              timelineRange,
+              timelineBuckets,
               categoryCounts,
               latestMetric,
               usingMockData: false,
             };
           }
         } else {
-          // Unified 'All' stream starting from `beforeIso` (or latest) with collapsed music sessions
           const rawRows: UnifiedFeedItem[] = [];
           const chunkSize = 150;
           let dbCursor = 0;
@@ -418,14 +569,20 @@ export async function getUnifiedFeed(options?: {
           const remainingCount = exhausted
             ? Math.max(0, collapsed.length - nextOffset)
             : Math.max(1, dbTotal - dbCursor);
+          const newestItemIso = pageItems[0]?.occurredAt ?? null;
 
           return {
             items: pageItems,
             totalCount: categoryCounts.all,
             nextOffset,
             hasMore,
+            hasNewer:
+              offset === 0 &&
+              Boolean(beforeIso) &&
+              (await checkHasNewer(newestItemIso)),
+            newestItemIso,
             remainingCount,
-            timelineRange,
+            timelineBuckets,
             categoryCounts,
             latestMetric,
             usingMockData: false,
@@ -437,18 +594,12 @@ export async function getUnifiedFeed(options?: {
     }
   }
 
-  // 3. Graceful preview fallback when Supabase is unconfigured or empty
+  // 3. Graceful preview fallback
   const allMerged = [...allBlogItems, ...MOCK_FEED_ITEMS].sort(
     (a, b) =>
       new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime(),
   );
-  const timelineRange =
-    allMerged.length > 0
-      ? buildTimelineRange(
-          allMerged[allMerged.length - 1].occurredAt,
-          allMerged[0].occurredAt,
-        )
-      : null;
+  const timelineBuckets = mergeTimelineBuckets([], allMerged, true);
 
   const merged = beforeMs
     ? allMerged.filter((i) => new Date(i.occurredAt).getTime() < beforeMs)
@@ -464,7 +615,6 @@ export async function getUnifiedFeed(options?: {
     food: 0,
     books: 0,
   };
-
   for (const item of allMerged) {
     categoryCounts[item.category] = (categoryCounts[item.category] ?? 0) + 1;
   }
@@ -494,8 +644,10 @@ export async function getUnifiedFeed(options?: {
     totalCount: filtered.length,
     nextOffset,
     hasMore: remainingCount > 0,
+    hasNewer: Boolean(beforeIso),
+    newestItemIso: slice[0]?.occurredAt ?? null,
     remainingCount,
-    timelineRange,
+    timelineBuckets,
     categoryCounts,
     latestMetric: MOCK_DAILY_METRIC,
     usingMockData: true,

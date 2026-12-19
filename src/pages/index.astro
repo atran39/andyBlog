@@ -39,7 +39,6 @@ const activeSort: 'recent' | 'top' =
     ? 'top'
     : 'recent';
 
-// Support both ?at=YYYY-MM (timeline scrubber) and legacy ?year=YYYY
 const rawAtParam =
   Astro.url.searchParams.get('at') ?? Astro.url.searchParams.get('year');
 const jump = parseTimelineJump(rawAtParam);
@@ -55,6 +54,7 @@ const feed = await getUnifiedFeed({
   at: jump.token,
   limit,
 });
+
 const hasMore = feed.hasMore;
 const nextLimit = Math.min(limit + 20, 100);
 const nextParams = new URLSearchParams();
@@ -89,21 +89,43 @@ let prevRenderedYear: number | null = null;
     counts={feed.categoryCounts}
   />
 
-  {jump.label && (
-    <div class="mb-4 flex items-center justify-between rounded-xl border border-hairline bg-surface px-3.5 py-2 text-xs">
-      <div class="flex items-center gap-2">
-        <span class="h-1.5 w-1.5 rounded-full bg-accent"></span>
-        <span class="font-mono font-medium text-ink">{jump.label}</span>
-        <span class="text-muted">and earlier</span>
-      </div>
-      <a
-        href={activeCategory === 'all' ? '/' : `/?category=${activeCategory}`}
-        class="font-mono text-[11px] text-accent hover:text-accent-dark transition-colors"
+  <!-- Jump indicator & bi-directional "Load newer entries" bar (shown when jumped into past) -->
+  <div
+    id="jump-banner"
+    class:list={[
+      'mb-4 items-center justify-between gap-2 rounded-xl border border-hairline bg-surface px-3.5 py-2 text-xs',
+      jump.label || feed.hasNewer ? 'flex flex-wrap' : 'hidden',
+    ]}
+  >
+    <div class="flex items-center gap-2">
+      <span class="h-1.5 w-1.5 rounded-full bg-accent"></span>
+      <span id="jump-banner-label" class="font-mono font-medium text-ink">
+        {jump.label || 'Past timeline'}
+      </span>
+      <span class="text-muted">and earlier</span>
+    </div>
+    <div class="flex items-center gap-3">
+      <button
+        id="load-newer-btn"
+        type="button"
+        data-category={activeCategory}
+        data-newest-iso={feed.newestItemIso ?? ''}
+        class:list={[
+          'rounded-full border border-hairline bg-paper px-3 py-1 font-mono text-[11px] font-medium text-ink hover:border-accent hover:text-accent transition-colors cursor-pointer',
+          !feed.hasNewer && 'hidden',
+        ]}
+      >
+        ↑ Load newer entries
+      </button>
+      <button
+        id="back-to-latest-btn"
+        type="button"
+        class="font-mono text-[11px] text-accent hover:text-accent-dark transition-colors cursor-pointer"
       >
         Back to latest ×
-      </a>
+      </button>
     </div>
-  )}
+  </div>
 
   {showSortToggle && (
     <div class="mb-4 flex items-center justify-between text-xs text-muted">
@@ -141,24 +163,29 @@ let prevRenderedYear: number | null = null;
     </div>
   )}
 
-  {feed.items.length === 0 ? (
-    <div class="rounded-2xl border border-hairline bg-surface p-10 text-center">
-      <p class="font-heading text-lg font-semibold text-ink">Nothing here yet.</p>
-      <p class="mt-1 text-sm text-muted">
-        {jump.label
-          ? `No entries found on or before ${jump.label} in this category.`
-          : 'Entries in this category will appear automatically after your next sync.'}
-      </p>
-      <a
-        href={activeCategory === 'all' ? '/' : `/?category=${activeCategory}`}
-        class="mt-4 inline-block rounded-full bg-ink px-4 py-1.5 text-xs font-medium text-white hover:opacity-85 transition-opacity"
-      >
-        Back to latest
-      </a>
-    </div>
-  ) : (
-    <div id="feed-list" class="space-y-4">
-      {feed.items.map((item) => {
+  <div
+    id="feed-list"
+    data-category={activeCategory}
+    data-sort={activeSort}
+    class="space-y-4 transition-opacity duration-150"
+  >
+    {feed.items.length === 0 ? (
+      <div class="rounded-2xl border border-hairline bg-surface p-10 text-center">
+        <p class="font-heading text-lg font-semibold text-ink">Nothing here yet.</p>
+        <p class="mt-1 text-sm text-muted">
+          {jump.label
+            ? `No entries found on or before ${jump.label} in this category.`
+            : 'Entries in this category will appear automatically after your next sync.'}
+        </p>
+        <a
+          href={activeCategory === 'all' ? '/' : `/?category=${activeCategory}`}
+          class="mt-4 inline-block rounded-full bg-ink px-4 py-1.5 text-xs font-medium text-white hover:opacity-85 transition-opacity"
+        >
+          Back to latest
+        </a>
+      </div>
+    ) : (
+      feed.items.map((item) => {
         const itemYear = new Date(item.occurredAt).getUTCFullYear();
         const renderDivider =
           showYearDividers &&
@@ -171,48 +198,41 @@ let prevRenderedYear: number | null = null;
             {renderDivider && (
               <div class="flex items-center gap-3 py-2" aria-label={`Year ${itemYear}`}>
                 <span class="h-px flex-1 bg-hairline"></span>
-                <a
-                  href={
-                    activeCategory === 'all'
-                      ? `/?at=${itemYear}`
-                      : `/?category=${activeCategory}&at=${itemYear}`
-                  }
-                  class="font-display text-xs uppercase tracking-[0.12em] text-muted hover:text-accent transition-colors"
-                >
+                <span class="font-display text-xs uppercase tracking-[0.12em] text-muted">
                   {itemYear}
-                </a>
+                </span>
                 <span class="h-px flex-1 bg-hairline"></span>
               </div>
             )}
             <FeedCard item={item} />
           </>
         );
-      })}
-    </div>
-  )}
+      })
+    )}
+  </div>
 
-  {hasMore && (
-    <div id="load-more-wrap" class="mt-8 text-center">
-      <a
-        id="load-more-btn"
-        href={nextHref}
-        data-category={activeCategory}
-        data-sort={activeSort}
-        data-at={jump.token ?? ''}
-        data-offset={feed.nextOffset}
-        data-page-size="20"
-        class="inline-flex items-center gap-2 rounded-full border border-hairline bg-surface px-5 py-2 text-xs font-medium text-ink hover:border-accent hover:text-accent transition-colors shadow-2xs cursor-pointer"
-      >
-        Load older entries
-      </a>
-    </div>
-  )}
+  <div
+    id="load-more-wrap"
+    class:list={['mt-8 text-center', !hasMore && 'hidden']}
+  >
+    <a
+      id="load-more-btn"
+      href={nextHref}
+      data-category={activeCategory}
+      data-sort={activeSort}
+      data-at={jump.token ?? ''}
+      data-offset={feed.nextOffset}
+      data-page-size="20"
+      class="inline-flex items-center gap-2 rounded-full border border-hairline bg-surface px-5 py-2 text-xs font-medium text-ink hover:border-accent hover:text-accent transition-colors shadow-2xs cursor-pointer"
+    >
+      Load older entries
+    </a>
+  </div>
 
   <!-- Right-side Amazon Photos–style vertical timeline scrubber -->
   {activeSort === 'recent' && (
     <TimelineScrubber
-      range={feed.timelineRange}
-      activeCategory={activeCategory}
+      buckets={feed.timelineBuckets}
       activeAt={jump.token}
     />
   )}
@@ -230,24 +250,181 @@ let prevRenderedYear: number | null = null;
 </BaseLayout>
 
 <script>
-  // In-place Load More pagination
-  const btn = document.getElementById('load-more-btn') as HTMLAnchorElement | null;
-  const wrap = document.getElementById('load-more-wrap');
   const feedList = document.getElementById('feed-list');
+  const loadMoreWrap = document.getElementById('load-more-wrap');
+  const loadMoreBtn = document.getElementById('load-more-btn') as HTMLAnchorElement | null;
+  const jumpBanner = document.getElementById('jump-banner');
+  const jumpBannerLabel = document.getElementById('jump-banner-label');
+  const loadNewerBtn = document.getElementById('load-newer-btn') as HTMLButtonElement | null;
+  const backToLatestBtn = document.getElementById('back-to-latest-btn') as HTMLButtonElement | null;
 
-  btn?.addEventListener('click', async (e) => {
+  function rehydrateFeedWidgets() {
+    const win = window as unknown as Record<string, unknown>;
+    if (typeof win.__initWorkoutMaps === 'function') {
+      (win.__initWorkoutMaps as () => void)();
+    }
+    if (typeof win.__initMusicCarousels === 'function') {
+      (win.__initMusicCarousels as () => void)();
+    }
+    if (typeof win.__syncTimelineScrubber === 'function') {
+      (win.__syncTimelineScrubber as () => void)();
+    }
+  }
+
+  // Smooth in-place timeline jump (no full-page reload!)
+  async function jumpToDate(token: string | null, label: string | null) {
+    if (!feedList) return;
+    const category = feedList.dataset.category || 'all';
+    const sort = feedList.dataset.sort || 'recent';
+    const pageSize = Number(loadMoreBtn?.dataset.pageSize || '20');
+
+    feedList.classList.add('opacity-45');
+
+    try {
+      const params = new URLSearchParams({
+        category,
+        sort,
+        offset: '0',
+        limit: String(pageSize),
+      });
+      if (token) params.set('at', token);
+
+      const res = await fetch(`/partials/feed?${params.toString()}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+      const html = await res.text();
+      feedList.innerHTML = html.trim() || `
+        <div class="rounded-2xl border border-hairline bg-surface p-10 text-center">
+          <p class="font-heading text-lg font-semibold text-ink">Nothing here yet.</p>
+        </div>
+      `;
+
+      // Update pagination & bi-directional state from response headers
+      const nextOffset = Number(res.headers.get('X-Next-Offset') || String(pageSize));
+      const hasMore = res.headers.get('X-Has-More') === 'true';
+      const hasNewer = res.headers.get('X-Has-Newer') === 'true';
+      const newestIso = res.headers.get('X-Newest-Iso') || '';
+      const serverLabel = res.headers.get('X-Jump-Label') || label || '';
+
+      if (loadMoreBtn) {
+        loadMoreBtn.dataset.at = token || '';
+        loadMoreBtn.dataset.offset = String(nextOffset);
+        loadMoreBtn.textContent = 'Load older entries';
+      }
+      loadMoreWrap?.classList.toggle('hidden', !hasMore);
+
+      if (loadNewerBtn) {
+        loadNewerBtn.dataset.newestIso = newestIso;
+        loadNewerBtn.classList.toggle('hidden', !hasNewer);
+      }
+      if (jumpBanner && jumpBannerLabel) {
+        if (token) {
+          jumpBannerLabel.textContent = serverLabel || token;
+          jumpBanner.classList.remove('hidden');
+          jumpBanner.classList.add('flex', 'flex-wrap');
+        } else {
+          jumpBanner.classList.add('hidden');
+          jumpBanner.classList.remove('flex', 'flex-wrap');
+        }
+      }
+
+      // Keep browser URL cleanly synced without reloading
+      const urlParams = new URLSearchParams();
+      if (category !== 'all') urlParams.set('category', category);
+      if (token) urlParams.set('at', token);
+      const nextUrl = urlParams.toString() ? `/?${urlParams.toString()}` : '/';
+      window.history.replaceState({}, '', nextUrl);
+
+      // Scroll smoothly to top of feed stream
+      const topTarget = (jumpBanner && !jumpBanner.classList.contains('hidden') ? jumpBanner : feedList)
+        .getBoundingClientRect().top + window.scrollY - 84;
+      window.scrollTo({ top: Math.max(0, topTarget), behavior: 'smooth' });
+
+      rehydrateFeedWidgets();
+    } finally {
+      feedList.classList.remove('opacity-45');
+    }
+  }
+
+  window.addEventListener('timeline:jump', (e) => {
+    const detail = (e as CustomEvent<{ token: string | null; label: string | null }>).detail;
+    jumpToDate(detail?.token ?? null, detail?.label ?? null);
+  });
+
+  backToLatestBtn?.addEventListener('click', () => {
+    jumpToDate(null, null);
+  });
+
+  // Bi-directional: "↑ Load newer entries" (prepends above while preserving scroll position!)
+  loadNewerBtn?.addEventListener('click', async () => {
+    if (!feedList || loadNewerBtn.dataset.loading === 'true') return;
+    const newestIso = loadNewerBtn.dataset.newestIso;
+    if (!newestIso) return;
+
+    loadNewerBtn.dataset.loading = 'true';
+    const prevText = loadNewerBtn.textContent || '↑ Load newer entries';
+    loadNewerBtn.textContent = 'Loading...';
+
+    const category = feedList.dataset.category || 'all';
+    const anchorEl = feedList.firstElementChild as HTMLElement | null;
+    const anchorTopBefore = anchorEl ? anchorEl.getBoundingClientRect().top : 0;
+
+    try {
+      const params = new URLSearchParams({
+        category,
+        after: newestIso,
+        limit: '20',
+      });
+      const res = await fetch(`/partials/feed?${params.toString()}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+      const html = await res.text();
+      if (html.trim()) {
+        const template = document.createElement('template');
+        template.innerHTML = html.trim();
+        feedList.prepend(template.content);
+
+        // Preserve exact visual scroll position on the previously topmost card
+        if (anchorEl) {
+          const delta = anchorEl.getBoundingClientRect().top - anchorTopBefore;
+          window.scrollBy({ top: delta, behavior: 'instant' });
+        }
+      }
+
+      const hasNewer = res.headers.get('X-Has-Newer') === 'true';
+      const nextNewestIso = res.headers.get('X-Newest-Iso') || '';
+      if (nextNewestIso) loadNewerBtn.dataset.newestIso = nextNewestIso;
+
+      if (!hasNewer) {
+        loadNewerBtn.classList.add('hidden');
+        jumpBanner?.classList.add('hidden');
+        jumpBanner?.classList.remove('flex', 'flex-wrap');
+      } else {
+        loadNewerBtn.textContent = prevText;
+      }
+
+      rehydrateFeedWidgets();
+    } catch {
+      loadNewerBtn.textContent = prevText;
+    } finally {
+      loadNewerBtn.dataset.loading = 'false';
+    }
+  });
+
+  // Downward: In-place "Load older entries"
+  loadMoreBtn?.addEventListener('click', async (e) => {
     e.preventDefault();
-    if (!feedList || btn.dataset.loading === 'true') return;
+    if (!feedList || loadMoreBtn.dataset.loading === 'true') return;
 
-    btn.dataset.loading = 'true';
-    const prevLabel = btn.textContent || 'Load older entries';
-    btn.textContent = 'Loading...';
+    loadMoreBtn.dataset.loading = 'true';
+    const prevLabel = loadMoreBtn.textContent || 'Load older entries';
+    loadMoreBtn.textContent = 'Loading...';
 
-    const category = btn.dataset.category || 'all';
-    const sort = btn.dataset.sort || 'recent';
-    const at = btn.dataset.at || '';
-    const offset = Number(btn.dataset.offset || '20');
-    const pageSize = Number(btn.dataset.pageSize || '20');
+    const category = loadMoreBtn.dataset.category || 'all';
+    const sort = loadMoreBtn.dataset.sort || 'recent';
+    const at = loadMoreBtn.dataset.at || '';
+    const offset = Number(loadMoreBtn.dataset.offset || '20');
+    const pageSize = Number(loadMoreBtn.dataset.pageSize || '20');
 
     try {
       const params = new URLSearchParams({
@@ -266,29 +443,23 @@ let prevRenderedYear: number | null = null;
       template.innerHTML = html.trim();
       feedList.appendChild(template.content);
 
-      const win = window as unknown as Record<string, unknown>;
-      if (typeof win.__initWorkoutMaps === 'function') {
-        (win.__initWorkoutMaps as () => void)();
-      }
-      if (typeof win.__initMusicCarousels === 'function') {
-        (win.__initMusicCarousels as () => void)();
-      }
-
       const nextOffset = Number(
         res.headers.get('X-Next-Offset') || String(offset + pageSize),
       );
       const hasMoreHeader = res.headers.get('X-Has-More') === 'true';
 
       if (hasMoreHeader) {
-        btn.dataset.offset = String(nextOffset);
-        btn.textContent = 'Load older entries';
+        loadMoreBtn.dataset.offset = String(nextOffset);
+        loadMoreBtn.textContent = 'Load older entries';
       } else {
-        wrap?.remove();
+        loadMoreWrap?.classList.add('hidden');
       }
+
+      rehydrateFeedWidgets();
     } catch {
-      btn.textContent = prevLabel;
+      loadMoreBtn.textContent = prevLabel;
     } finally {
-      btn.dataset.loading = 'false';
+      loadMoreBtn.dataset.loading = 'false';
     }
   });
 

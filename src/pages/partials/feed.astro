@@ -1,6 +1,6 @@
 ---
 import FeedCard from '../../components/FeedCard.astro';
-import { getUnifiedFeed } from '../../lib/feed-service';
+import { getUnifiedFeed, parseTimelineJump } from '../../lib/feed-service';
 import type { FeedCategory } from '../../lib/types';
 
 export const partial = true;
@@ -32,6 +32,8 @@ const activeSort: 'recent' | 'top' =
     : 'recent';
 
 const rawAt = Astro.url.searchParams.get('at') ?? null;
+const rawAfter = Astro.url.searchParams.get('after') ?? null;
+const jump = parseTimelineJump(rawAt);
 
 const rawOffset = Number(Astro.url.searchParams.get('offset') ?? '0');
 const offset = Number.isFinite(rawOffset) ? Math.max(0, Math.floor(rawOffset)) : 0;
@@ -44,14 +46,21 @@ const limit = Number.isFinite(rawLimit)
 const feed = await getUnifiedFeed({
   category: activeCategory,
   sort: activeSort,
-  at: rawAt,
-  offset,
+  at: rawAfter ? null : jump.token,
+  after: rawAfter,
+  offset: rawAfter ? 0 : offset,
   limit,
 });
 
 Astro.response.headers.set('X-Next-Offset', String(feed.nextOffset));
 Astro.response.headers.set('X-Has-More', String(feed.hasMore));
-Astro.response.headers.set('X-Remaining', String(feed.remainingCount));
+Astro.response.headers.set('X-Has-Newer', String(feed.hasNewer));
+if (feed.newestItemIso) {
+  Astro.response.headers.set('X-Newest-Iso', feed.newestItemIso);
+}
+if (jump.label) {
+  Astro.response.headers.set('X-Jump-Label', jump.label);
+}
 Astro.response.headers.set(
   'Cache-Control',
   'public, s-maxage=120, stale-while-revalidate=600',

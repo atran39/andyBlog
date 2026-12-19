@@ -120,6 +120,25 @@ grant select on public.feed_items to anon, authenticated;
 grant select on public.daily_metrics to anon, authenticated;
 revoke all on public.oauth_tokens from anon, authenticated;
 
+-- Fast aggregated YYYY-MM buckets for the right-side timeline scrubber
+create or replace function public.get_timeline_months(p_category text default null)
+returns table (ym text, entry_count integer)
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select
+    to_char(occurred_at at time zone 'UTC', 'YYYY-MM') as ym,
+    count(*)::integer as entry_count
+  from public.feed_items
+  where p_category is null or category = p_category
+  group by 1
+  order by 1 desc;
+$$;
+
+grant execute on function public.get_timeline_months(text) to anon, authenticated;
+
 -- Explicitly no anon/authenticated policies on oauth_tokens:
 -- locked down completely so only service_role (server-side) can read/write tokens.
 
