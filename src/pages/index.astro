@@ -23,11 +23,12 @@ const validCategories = new Set<FeedCategory>([
   'books',
 ]);
 
-const rawCategory = Astro.url.searchParams.get('category') ?? 'all';
+const rawCategoryParam = (Astro.url.searchParams.get('category') ?? 'all').toLowerCase();
+const normalizedCategory = rawCategoryParam === 'posts' ? 'writing' : rawCategoryParam;
 const activeCategory: FeedCategory | 'all' = validCategories.has(
-  rawCategory as FeedCategory,
+  normalizedCategory as FeedCategory,
 )
-  ? (rawCategory as FeedCategory)
+  ? (normalizedCategory as FeedCategory)
   : 'all';
 
 const rawSort = Astro.url.searchParams.get('sort') ?? 'recent';
@@ -58,7 +59,9 @@ const feed = await getUnifiedFeed({
 const hasMore = feed.hasMore;
 const nextLimit = Math.min(limit + 20, 100);
 const nextParams = new URLSearchParams();
-if (activeCategory !== 'all') nextParams.set('category', activeCategory);
+if (activeCategory !== 'all') {
+  nextParams.set('category', activeCategory === 'writing' ? 'posts' : activeCategory);
+}
 if (activeSort === 'top') nextParams.set('sort', 'top');
 if (jump.token) nextParams.set('at', jump.token);
 nextParams.set('limit', String(nextLimit));
@@ -368,7 +371,9 @@ let prevRenderedYear: number | null = null;
 
       // Keep browser URL cleanly synced without reloading
       const urlParams = new URLSearchParams();
-      if (category !== 'all') urlParams.set('category', category);
+      if (category !== 'all') {
+        urlParams.set('category', category === 'writing' ? 'posts' : category);
+      }
       if (token) urlParams.set('at', token);
       const nextUrl = urlParams.toString() ? `/?${urlParams.toString()}` : '/';
       window.history.replaceState({}, '', nextUrl);
@@ -467,7 +472,9 @@ let prevRenderedYear: number | null = null;
         jumpBanner?.classList.remove('flex', 'flex-wrap');
         if (loadMoreBtn) loadMoreBtn.dataset.at = '';
         const urlParams = new URLSearchParams();
-        if (category !== 'all') urlParams.set('category', category);
+        if (category !== 'all') {
+          urlParams.set('category', category === 'writing' ? 'posts' : category);
+        }
         const nextUrl = urlParams.toString() ? `/?${urlParams.toString()}` : '/';
         window.history.replaceState({}, '', nextUrl);
         updateTopBtn();

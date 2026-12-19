@@ -14,7 +14,7 @@ const baseFilters: Array<{
   dotClass?: string;
 }> = [
   { key: 'all', label: 'All' },
-  { key: 'writing', label: 'Writing', dotClass: 'bg-ink' },
+  { key: 'writing', label: 'Posts', dotClass: 'bg-ink' },
   { key: 'fitness', label: 'Fitness', dotClass: 'bg-accent' },
   { key: 'movies', label: 'Movies', dotClass: 'bg-amber-500' },
   { key: 'music', label: 'Music', dotClass: 'bg-emerald-500' },
@@ -37,7 +37,8 @@ if (counts.books > 0 || activeCategory === 'books') {
   <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
     {baseFilters.map((f) => {
       const isActive = activeCategory === f.key;
-      const href = f.key === 'all' ? '/' : `/?category=${f.key}`;
+      const categoryParam = f.key === 'writing' ? 'posts' : f.key;
+      const href = f.key === 'all' ? '/' : `/?category=${categoryParam}`;
       const count = counts[f.key] ?? 0;
 
       return (

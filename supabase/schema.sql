@@ -120,6 +120,39 @@ grant select on public.feed_items to anon, authenticated;
 grant select on public.daily_metrics to anon, authenticated;
 revoke all on public.oauth_tokens from anon, authenticated;
 
+-- 4. Admin-editable blog posts (Markdown, rendered in unified feed & /blog/[slug])
+create table if not exists public.posts (
+  id bigint generated always as identity primary key,
+  slug text not null unique,
+  title text not null,
+  description text not null default '',
+  body text not null default '',
+  tags text[] not null default '{}'::text[],
+  draft boolean not null default false,
+  published_at timestamptz not null default now(),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists posts_published_at_idx
+  on public.posts (draft, published_at desc, id desc);
+
+drop trigger if exists set_posts_updated_at on public.posts;
+create trigger set_posts_updated_at
+  before update on public.posts
+  for each row execute function public.set_updated_at();
+
+alter table public.posts enable row level security;
+
+drop policy if exists "Public can read published posts" on public.posts;
+create policy "Public can read published posts"
+  on public.posts
+  for select
+  to anon, authenticated
+  using (not draft);
+
+grant select on public.posts to anon, authenticated;
+
 -- Fast aggregated YYYY-MM buckets for the right-side timeline scrubber
 create or replace function public.get_timeline_months(p_category text default null)
 returns table (ym text, entry_count integer)

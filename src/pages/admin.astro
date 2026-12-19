@@ -2,6 +2,11 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { isAdminAuthorized } from '../lib/admin-auth';
 import { formatDistanceMiles, formatShortDate } from '../lib/format';
+import {
+  estimateReadTimeMinutes,
+  getAllPostsForAdmin,
+  type BlogPost,
+} from '../lib/posts-service';
 import { getSupabaseAdminClient } from '../lib/supabase';
 import type { FeedItemMetadata } from '../lib/types';
 
@@ -30,28 +35,34 @@ interface BeliRow {
 
 let workouts: WorkoutRow[] = [];
 let beliSpots: BeliRow[] = [];
+let posts: BlogPost[] = [];
 
 if (isAuthed) {
   const supabase = getSupabaseAdminClient();
-  if (supabase) {
-    const [{ data: wData }, { data: bData }] = await Promise.all([
-      supabase
-        .from('feed_items')
-        .select('id, title, occurred_at, metadata')
-        .eq('category', 'fitness')
-        .order('occurred_at', { ascending: false })
-        .limit(25),
-      supabase
-        .from('feed_items')
-        .select('id, title, subtitle, rating, occurred_at, notes, image_url, metadata')
-        .eq('source', 'beli')
-        .order('rating', { ascending: false, nullsFirst: false })
-        .order('occurred_at', { ascending: false })
-        .limit(60),
-    ]);
-    workouts = (wData as WorkoutRow[]) ?? [];
-    beliSpots = (bData as BeliRow[]) ?? [];
-  }
+  const [adminPosts, dbData] = await Promise.all([
+    getAllPostsForAdmin(),
+    supabase
+      ? Promise.all([
+          supabase
+            .from('feed_items')
+            .select('id, title, occurred_at, metadata')
+            .eq('category', 'fitness')
+            .order('occurred_at', { ascending: false })
+            .limit(25),
+          supabase
+            .from('feed_items')
+            .select('id, title, subtitle, rating, occurred_at, notes, image_url, metadata')
+            .eq('source', 'beli')
+            .order('rating', { ascending: false, nullsFirst: false })
+            .order('occurred_at', { ascending: false })
+            .limit(60),
+        ])
+      : Promise.resolve([{ data: [] }, { data: [] }]),
+  ]);
+
+  posts = adminPosts;
+  workouts = (dbData[0].data as WorkoutRow[]) ?? [];
+  beliSpots = (dbData[1].data as BeliRow[]) ?? [];
 }
 ---
 
@@ -60,7 +71,7 @@ if (isAuthed) {
     <section class="mx-auto max-w-md rounded-2xl border border-hairline bg-surface p-6 shadow-xs">
       <h1 class="font-display text-lg uppercase tracking-[0.08em] text-ink">Admin Sign In</h1>
       <p class="mt-1 text-xs text-muted">
-        Enter your <code class="font-mono bg-stone-100 px-1 py-0.5 rounded">ADMIN_SECRET</code> to upload workout photos or manage Beli spots.
+        Enter your <code class="font-mono bg-stone-100 px-1 py-0.5 rounded">ADMIN_SECRET</code> to write posts, upload workout photos, or manage Beli spots.
       </p>
 
       <form id="login-form" class="mt-5 space-y-3">
@@ -94,7 +105,7 @@ if (isAuthed) {
         <div>
           <h1 class="font-display text-lg uppercase tracking-[0.08em] text-ink">Feed Admin</h1>
           <p class="text-xs text-muted">
-            Attach workout photos / Aura cards, manage Beli spots, or trigger a manual sync.
+            Write &amp; edit posts, attach workout photos / Aura cards, manage Beli spots, or trigger a manual sync.
           </p>
         </div>
         <div class="flex items-center gap-2">
@@ -119,6 +130,262 @@ if (isAuthed) {
         id="sync-output"
         class="hidden rounded-xl border border-hairline bg-stone-900 p-3.5 font-mono text-[11px] text-stone-100 overflow-x-auto"
       ></pre>
+
+      <!-- Panel 0: Posts Manager & Markdown Editor -->
+      <section
+        id="posts-panel"
+        data-posts={JSON.stringify(posts)}
+        class="rounded-2xl border border-hairline bg-surface p-5 space-y-5"
+      >
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <span class="rounded-md bg-stone-100 border border-hairline px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-ink">
+              Posts · Markdown
+            </span>
+            <h2 class="mt-1.5 font-heading text-xl font-semibold text-ink">
+              Manage Posts
+            </h2>
+            <p class="text-xs text-muted">
+              Create, preview, edit, or draft long-form posts. Saved straight to Supabase so changes go live immediately without redeploying.
+            </p>
+          </div>
+          <button
+            id="new-post-btn"
+            type="button"
+            class="rounded-full bg-ink px-3.5 py-1.5 text-xs font-medium text-white hover:bg-accent transition-colors cursor-pointer"
+          >
+            + New Post
+          </button>
+        </div>
+
+        <!-- Existing Posts List -->
+        {posts.length === 0 ? (
+          <p class="rounded-xl border border-dashed border-hairline bg-paper p-5 text-center text-xs text-muted">
+            No posts yet — click <strong>+ New Post</strong> above to publish your first one.
+          </p>
+        ) : (
+          <div class="divide-y divide-hairline rounded-xl border border-hairline bg-paper/60 overflow-hidden">
+            {posts.map((p) => (
+              <div class="flex flex-wrap items-center justify-between gap-3 px-3.5 py-3 hover:bg-surface/80 transition-colors">
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span
+                      class:list={[
+                        'rounded px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider',
+                        p.draft
+                          ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                          : 'bg-emerald-50 text-emerald-800 border border-emerald-200/80',
+                      ]}
+                    >
+                      {p.draft ? 'Draft' : 'Published'}
+                    </span>
+                    <span class="font-mono text-[11px] text-muted">
+                      {formatShortDate(p.publishedAt)}
+                    </span>
+                    <span class="font-mono text-[11px] text-muted/75">
+                      · {estimateReadTimeMinutes(p.body)} min read
+                    </span>
+                  </div>
+                  <p class="mt-1 font-heading text-sm sm:text-base font-semibold text-ink truncate">
+                    {p.title}
+                  </p>
+                  {p.description && (
+                    <p class="text-xs text-muted line-clamp-1 mt-0.5">
+                      {p.description}
+                    </p>
+                  )}
+                  <div class="mt-1 flex flex-wrap items-center gap-1.5">
+                    <span class="font-mono text-[10px] text-muted/80">/blog/{p.slug}</span>
+                    {p.tags.map((tag) => (
+                      <span class="rounded bg-stone-100 px-1.5 py-0.5 font-mono text-[10px] text-muted">
+                        #{tag}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <a
+                    href={`/blog/${p.slug}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="rounded-lg border border-hairline bg-surface px-2.5 py-1 text-xs font-medium text-muted hover:text-ink hover:border-muted/40 transition-colors"
+                  >
+                    View ↗
+                  </a>
+                  <button
+                    type="button"
+                    data-edit-post={p.slug}
+                    class="rounded-lg border border-hairline bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:border-accent hover:text-accent transition-colors cursor-pointer"
+                  >
+                    Edit
+                  </button>
+                  {p.id !== null && (
+                    <button
+                      type="button"
+                      data-delete-post={p.id}
+                      data-post-title={p.title}
+                      class="rounded-lg border border-hairline bg-surface px-2.5 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50 hover:border-rose-200 transition-colors cursor-pointer"
+                    >
+                      Delete
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <!-- Create / Edit Post Form -->
+        <form
+          id="post-editor-form"
+          class="space-y-3.5 rounded-xl border border-hairline bg-paper p-4"
+        >
+          <input type="hidden" id="post-id" name="id" value="" />
+
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 id="post-editor-heading" class="font-heading text-base font-semibold text-ink">
+              Write a New Post
+            </h3>
+            <button
+              id="post-cancel-edit-btn"
+              type="button"
+              class="hidden text-xs font-medium text-muted hover:text-ink cursor-pointer"
+            >
+              Cancel editing ×
+            </button>
+          </div>
+
+          <div class="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label for="post-title" class="block text-xs font-medium text-ink mb-1">
+                Title
+              </label>
+              <input
+                id="post-title"
+                name="title"
+                type="text"
+                required
+                placeholder="Notes from a rainy weekend in Tokyo"
+                class="w-full rounded-lg border border-hairline bg-surface px-3 py-2 text-sm text-ink focus:border-ink focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label for="post-slug" class="block text-xs font-medium text-ink mb-1">
+                URL Slug
+              </label>
+              <input
+                id="post-slug"
+                name="slug"
+                type="text"
+                placeholder="notes-from-a-rainy-weekend-in-tokyo"
+                class="w-full rounded-lg border border-hairline bg-surface px-3 py-2 font-mono text-xs text-ink focus:border-ink focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label for="post-description" class="block text-xs font-medium text-ink mb-1">
+              Summary / Subtitle
+            </label>
+            <input
+              id="post-description"
+              name="description"
+              type="text"
+              placeholder="Short summary displayed on the stream card and post header."
+              class="w-full rounded-lg border border-hairline bg-surface px-3 py-2 text-sm text-ink focus:border-ink focus:outline-none"
+            />
+          </div>
+
+          <div class="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label for="post-tags" class="block text-xs font-medium text-ink mb-1">
+                Tags (comma-separated)
+              </label>
+              <input
+                id="post-tags"
+                name="tags"
+                type="text"
+                placeholder="running, design, travel"
+                class="w-full rounded-lg border border-hairline bg-surface px-3 py-2 font-mono text-xs text-ink focus:border-ink focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label for="post-published-at" class="block text-xs font-medium text-ink mb-1">
+                Publish Date &amp; Time
+              </label>
+              <input
+                id="post-published-at"
+                name="publishedAt"
+                type="datetime-local"
+                class="w-full rounded-lg border border-hairline bg-surface px-3 py-2 font-mono text-xs text-ink focus:border-ink focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <!-- Markdown Write / Preview tabs -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="post-body" class="text-xs font-medium text-ink">
+                Body (Markdown)
+              </label>
+              <div class="inline-flex rounded-full border border-hairline bg-surface p-0.5 text-[11px]">
+                <button
+                  id="post-tab-write"
+                  type="button"
+                  class="rounded-full bg-ink px-2.5 py-0.5 font-medium text-white cursor-pointer"
+                >
+                  Write
+                </button>
+                <button
+                  id="post-tab-preview"
+                  type="button"
+                  class="rounded-full px-2.5 py-0.5 font-medium text-muted hover:text-ink cursor-pointer"
+                >
+                  Preview
+                </button>
+              </div>
+            </div>
+
+            <textarea
+              id="post-body"
+              name="body"
+              rows="12"
+              placeholder="Write in Markdown...&#10;&#10;### Subheading&#10;* Bullet point with **bold** and [links](https://example.com)"
+              class="w-full rounded-lg border border-hairline bg-surface px-3.5 py-2.5 font-mono text-xs leading-relaxed text-ink focus:border-ink focus:outline-none"
+            ></textarea>
+
+            <div
+              id="post-preview"
+              class="hidden min-h-[240px] rounded-lg border border-hairline bg-surface p-4 prose-editorial"
+            ></div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <label class="inline-flex items-center gap-2 text-xs text-ink cursor-pointer select-none">
+              <input
+                id="post-draft"
+                name="draft"
+                type="checkbox"
+                class="h-3.5 w-3.5 rounded border-hairline accent-accent"
+              />
+              <span>Save as Draft (hidden from public stream)</span>
+            </label>
+
+            <div class="flex items-center gap-3">
+              <span id="post-msg" class="text-xs text-muted"></span>
+              <button
+                id="post-submit-btn"
+                type="submit"
+                class="rounded-lg bg-ink px-4 py-2 text-xs font-medium text-white hover:bg-accent transition-colors cursor-pointer"
+              >
+                Publish Post
+              </button>
+            </div>
+          </div>
+        </form>
+      </section>
 
       <!-- Panel 1: Workout Photos / Aura Graphics -->
       <section class="rounded-2xl border border-hairline bg-surface p-5 space-y-4">
@@ -569,6 +836,8 @@ if (isAuthed) {
 </BaseLayout>
 
 <script>
+  import { renderMarkdownToHtml } from '../lib/markdown';
+
   async function parseResponse(res: Response) {
     const text = await res.text();
     try {
@@ -831,4 +1100,238 @@ if (isAuthed) {
       if (res.ok) window.location.reload();
     });
   });
+
+  // =========================================================================
+  // Posts Manager & Markdown Editor
+  // =========================================================================
+  interface AdminPost {
+    id: number | null;
+    slug: string;
+    title: string;
+    description: string;
+    body: string;
+    tags: string[];
+    draft: boolean;
+    publishedAt: string;
+  }
+
+  const postsPanel = document.getElementById('posts-panel');
+  const postForm = document.getElementById('post-editor-form') as HTMLFormElement | null;
+  const postIdInput = document.getElementById('post-id') as HTMLInputElement | null;
+  const postTitleInput = document.getElementById('post-title') as HTMLInputElement | null;
+  const postSlugInput = document.getElementById('post-slug') as HTMLInputElement | null;
+  const postDescInput = document.getElementById('post-description') as HTMLInputElement | null;
+  const postTagsInput = document.getElementById('post-tags') as HTMLInputElement | null;
+  const postDateInput = document.getElementById('post-published-at') as HTMLInputElement | null;
+  const postBodyInput = document.getElementById('post-body') as HTMLTextAreaElement | null;
+  const postDraftInput = document.getElementById('post-draft') as HTMLInputElement | null;
+  const postEditorHeading = document.getElementById('post-editor-heading');
+  const postSubmitBtn = document.getElementById('post-submit-btn') as HTMLButtonElement | null;
+  const postCancelBtn = document.getElementById('post-cancel-edit-btn') as HTMLButtonElement | null;
+  const postMsg = document.getElementById('post-msg');
+  const tabWriteBtn = document.getElementById('post-tab-write') as HTMLButtonElement | null;
+  const tabPreviewBtn = document.getElementById('post-tab-preview') as HTMLButtonElement | null;
+  const postPreviewBox = document.getElementById('post-preview');
+
+  let adminPosts: AdminPost[] = [];
+  if (postsPanel?.dataset.posts) {
+    try {
+      adminPosts = JSON.parse(postsPanel.dataset.posts);
+    } catch {
+      adminPosts = [];
+    }
+  }
+
+  let slugManuallyEdited = false;
+
+  function toSlug(val: string): string {
+    return val
+      .toLowerCase()
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '')
+      .slice(0, 80);
+  }
+
+  function toDatetimeLocalValue(iso?: string): string {
+    const d = iso ? new Date(iso) : new Date();
+    if (Number.isNaN(d.getTime())) return '';
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function setPreviewMode(preview: boolean) {
+    if (!postBodyInput || !postPreviewBox || !tabWriteBtn || !tabPreviewBtn) return;
+    if (preview) {
+      const md = postBodyInput.value.trim();
+      postPreviewBox.innerHTML = md
+        ? renderMarkdownToHtml(md)
+        : '<p class="text-xs text-muted">Nothing to preview yet.</p>';
+      postBodyInput.classList.add('hidden');
+      postPreviewBox.classList.remove('hidden');
+      tabPreviewBtn.className = 'rounded-full bg-ink px-2.5 py-0.5 font-medium text-white cursor-pointer';
+      tabWriteBtn.className = 'rounded-full px-2.5 py-0.5 font-medium text-muted hover:text-ink cursor-pointer';
+    } else {
+      postPreviewBox.classList.add('hidden');
+      postBodyInput.classList.remove('hidden');
+      tabWriteBtn.className = 'rounded-full bg-ink px-2.5 py-0.5 font-medium text-white cursor-pointer';
+      tabPreviewBtn.className = 'rounded-full px-2.5 py-0.5 font-medium text-muted hover:text-ink cursor-pointer';
+    }
+  }
+
+  function resetPostEditor(scrollToEditor = false) {
+    if (!postForm) return;
+    postForm.reset();
+    if (postIdInput) postIdInput.value = '';
+    if (postDateInput) postDateInput.value = toDatetimeLocalValue();
+    if (postEditorHeading) postEditorHeading.textContent = 'Write a New Post';
+    if (postSubmitBtn) postSubmitBtn.textContent = 'Publish Post';
+    postCancelBtn?.classList.add('hidden');
+    if (postMsg) postMsg.textContent = '';
+    slugManuallyEdited = false;
+    setPreviewMode(false);
+    if (scrollToEditor) {
+      postForm.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      postTitleInput?.focus();
+    }
+  }
+
+  function loadPostIntoEditor(post: AdminPost, scrollToEditor = true) {
+    if (!postForm) return;
+    if (postIdInput) postIdInput.value = post.id !== null ? String(post.id) : '';
+    if (postTitleInput) postTitleInput.value = post.title;
+    if (postSlugInput) postSlugInput.value = post.slug;
+    if (postDescInput) postDescInput.value = post.description;
+    if (postTagsInput) postTagsInput.value = (post.tags ?? []).join(', ');
+    if (postDateInput) postDateInput.value = toDatetimeLocalValue(post.publishedAt);
+    if (postBodyInput) postBodyInput.value = post.body;
+    if (postDraftInput) postDraftInput.checked = Boolean(post.draft);
+    if (postEditorHeading) postEditorHeading.textContent = `Editing: ${post.title}`;
+    if (postSubmitBtn) postSubmitBtn.textContent = post.id !== null ? 'Save Changes' : 'Save to Database';
+    postCancelBtn?.classList.remove('hidden');
+    if (postMsg) postMsg.textContent = '';
+    slugManuallyEdited = true;
+    setPreviewMode(false);
+    if (scrollToEditor) {
+      postForm.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+
+  if (postDateInput && !postDateInput.value) {
+    postDateInput.value = toDatetimeLocalValue();
+  }
+
+  postTitleInput?.addEventListener('input', () => {
+    if (!slugManuallyEdited && postSlugInput) {
+      postSlugInput.value = toSlug(postTitleInput.value);
+    }
+  });
+
+  postSlugInput?.addEventListener('input', () => {
+    slugManuallyEdited = postSlugInput.value.trim().length > 0;
+  });
+
+  postDraftInput?.addEventListener('change', () => {
+    if (!postSubmitBtn || postIdInput?.value) return;
+    postSubmitBtn.textContent = postDraftInput.checked ? 'Save Draft' : 'Publish Post';
+  });
+
+  tabWriteBtn?.addEventListener('click', () => setPreviewMode(false));
+  tabPreviewBtn?.addEventListener('click', () => setPreviewMode(true));
+
+  document.getElementById('new-post-btn')?.addEventListener('click', () => {
+    resetPostEditor(true);
+  });
+
+  postCancelBtn?.addEventListener('click', () => {
+    resetPostEditor(false);
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-edit-post]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const slug = btn.dataset.editPost;
+      const found = adminPosts.find((p) => p.slug === slug);
+      if (found) loadPostIntoEditor(found, true);
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-delete-post]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = Number(btn.dataset.deletePost);
+      const title = btn.dataset.postTitle || 'this post';
+      if (!confirm(`Delete "${title}" permanently?`)) return;
+      btn.disabled = true;
+      const res = await fetch('/api/admin/posts', {
+        method: 'DELETE',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id }),
+      });
+      if (res.ok) window.location.reload();
+      else btn.disabled = false;
+    });
+  });
+
+  postForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!postSubmitBtn) return;
+
+    const existingId = Number(postIdInput?.value || '0');
+    const isEdit = Number.isInteger(existingId) && existingId > 0;
+
+    const publishedLocal = postDateInput?.value;
+    const publishedAt = publishedLocal ? new Date(publishedLocal).toISOString() : new Date().toISOString();
+
+    const payload = {
+      ...(isEdit ? { id: existingId } : {}),
+      title: postTitleInput?.value.trim() ?? '',
+      slug: postSlugInput?.value.trim() ?? '',
+      description: postDescInput?.value.trim() ?? '',
+      tags: postTagsInput?.value ?? '',
+      publishedAt,
+      body: postBodyInput?.value ?? '',
+      draft: Boolean(postDraftInput?.checked),
+    };
+
+    postSubmitBtn.disabled = true;
+    if (postMsg) postMsg.textContent = isEdit ? 'Saving changes...' : 'Publishing...';
+
+    try {
+      const res = await fetch('/api/admin/posts', {
+        method: isEdit ? 'PATCH' : 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await parseResponse(res);
+      if (res.ok && data.ok) {
+        if (postMsg) {
+          postMsg.textContent = isEdit ? 'Saved! Reloading...' : 'Post created! Reloading...';
+        }
+        // Clean ?editPost query param if present before reload
+        const cleanUrl = window.location.pathname;
+        setTimeout(() => {
+          window.location.href = cleanUrl;
+        }, 450);
+      } else if (postMsg) {
+        postMsg.textContent = data.error || `Failed to save post (HTTP ${res.status}).`;
+      }
+    } catch (err) {
+      if (postMsg) {
+        postMsg.textContent = err instanceof Error ? err.message : 'Network error.';
+      }
+    } finally {
+      postSubmitBtn.disabled = false;
+    }
+  });
+
+  // Auto-open post editor when linked via `/admin?editPost=<slug>`
+  const editPostParam = new URLSearchParams(window.location.search).get('editPost');
+  if (editPostParam) {
+    const match = adminPosts.find((p) => p.slug === editPostParam);
+    if (match) {
+      loadPostIntoEditor(match, true);
+    }
+  }
 </script>

@@ -15,11 +15,12 @@ const validCategories = new Set<FeedCategory>([
   'books',
 ]);
 
-const rawCategory = Astro.url.searchParams.get('category') ?? 'all';
+const rawCategoryParam = (Astro.url.searchParams.get('category') ?? 'all').toLowerCase();
+const normalizedCategory = rawCategoryParam === 'posts' ? 'writing' : rawCategoryParam;
 const activeCategory: FeedCategory | 'all' = validCategories.has(
-  rawCategory as FeedCategory,
+  normalizedCategory as FeedCategory,
 )
-  ? (rawCategory as FeedCategory)
+  ? (normalizedCategory as FeedCategory)
   : 'all';
 
 const rawSort = Astro.url.searchParams.get('sort') ?? 'recent';

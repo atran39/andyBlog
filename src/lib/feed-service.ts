@@ -1,5 +1,5 @@
-import { getCollection } from 'astro:content';
 import { MOCK_DAILY_METRIC, MOCK_FEED_ITEMS } from './mock-data';
+import { estimateReadTimeMinutes, getPublishedPosts } from './posts-service';
 import { getSupabasePublicClient } from './supabase';
 import type {
   DailyMetric,
@@ -7,11 +7,6 @@ import type {
   FeedCategory,
   UnifiedFeedItem,
 } from './types';
-
-function estimateReadTime(body: string | undefined): number {
-  const words = (body ?? '').trim().split(/\s+/).filter(Boolean).length;
-  return Math.max(1, Math.round(words / 220));
-}
 
 function mapDbRowToUnified(row: DbFeedItem): UnifiedFeedItem {
   return {
@@ -243,23 +238,23 @@ export async function getUnifiedFeed(options?: {
   const offset = Math.max(0, options?.offset ?? 0);
   const limit = options?.limit ?? 20;
 
-  // 1. Load local MDX blog posts
-  const posts = await getCollection('blog', ({ data }) => !data.draft);
+  // 1. Load published posts (Supabase `public.posts`, with local MDX fallback)
+  const posts = await getPublishedPosts();
   const allBlogItems: UnifiedFeedItem[] = posts
     .map((post) => ({
-      id: `blog-${post.id}`,
+      id: `blog-${post.slug}`,
       source: 'blog' as const,
       category: 'writing' as const,
-      title: post.data.title,
-      subtitle: post.data.tags.slice(0, 3).join(' · ') || null,
-      occurredAt: post.data.pubDate.toISOString(),
-      url: `/blog/${post.id}`,
+      title: post.title,
+      subtitle: post.tags.slice(0, 3).join(' · ') || null,
+      occurredAt: post.publishedAt,
+      url: `/blog/${post.slug}`,
       imageUrl: null,
-      notes: post.data.description,
+      notes: post.description || null,
       metadata: {
-        slug: post.id,
-        tags: post.data.tags,
-        readTimeMinutes: estimateReadTime(post.body),
+        slug: post.slug,
+        tags: post.tags,
+        readTimeMinutes: estimateReadTimeMinutes(post.body),
       },
     }))
     .sort(
