@@ -116,11 +116,12 @@ const serialized = JSON.stringify(polyline);
 
     map.attributionControl.setPrefix(false);
 
-    // Default: Esri World Imagery (Overhead Satellite — free, no API key)
+    // Default: Esri World Imagery (Overhead Satellite — free, no API key; ArcGIS uses {z}/{y}/{x})
     const satelliteLayer = L.tileLayer(
-      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{x}/{y}',
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
       {
         maxZoom: 19,
+        maxNativeZoom: 17,
         attribution: 'Imagery © Esri',
       },
     );
@@ -175,6 +176,7 @@ const serialized = JSON.stringify(polyline);
     if (bounds.isValid()) {
       map.fitBounds(bounds, { padding: [24, 24], maxZoom: 16 });
     }
+    setTimeout(() => map.invalidateSize(), 120);
 
     if (fallback) {
       fallback.style.display = 'none';
