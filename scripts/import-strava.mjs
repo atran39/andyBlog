@@ -645,10 +645,8 @@ async function main() {
       stats.latestIso = occurredAt;
     }
 
-    const sportType = (r[col.type] || 'Workout').trim() || 'Workout';
-    stats.sportCounts[sportType] = (stats.sportCounts[sportType] || 0) + 1;
-
-    const title = (r[col.name] || '').trim() || `${sportType} Session`;
+    let sportType = (r[col.type] || 'Workout').trim() || 'Workout';
+    let title = (r[col.name] || '').trim() || `${sportType} Session`;
     const notes = col.desc >= 0 ? (r[col.desc] || '').trim() || null : null;
 
     // Exact meters column (2nd "Distance" col), falling back to km * 1000
@@ -665,6 +663,22 @@ async function main() {
         ? parseFiniteNumber(r[col.elapsedSec1])
         : undefined) ??
       (col.elapsedSec0 >= 0 ? parseFiniteNumber(r[col.elapsedSec0]) : undefined);
+
+    // Reclassify generic Strava "Workout" tennis sessions (explicit tennis/USTA titles,
+    // or >1hr generic "* Workout" sessions like Night/Evening/Morning Workout) as Tennis.
+    if (sportType === 'Workout') {
+      const hasTennisTitle = /(tennis|usta|doubles|dubs)/i.test(title);
+      const isLongGenericWorkout =
+        (movingTimeSecs ?? 0) > 3600 && /\bworkout\b/i.test(title);
+      if (hasTennisTitle || isLongGenericWorkout) {
+        sportType = 'Tennis';
+        if (/\bworkout\b/i.test(title)) {
+          title = title.replace(/\bworkout\b/gi, 'Tennis');
+        }
+      }
+    }
+
+    stats.sportCounts[sportType] = (stats.sportCounts[sportType] || 0) + 1;
 
     const elevationGainMeters =
       col.elevGain >= 0 ? parseFiniteNumber(r[col.elevGain]) : undefined;
