@@ -5,6 +5,15 @@ function getEnv(key: string): string | undefined {
   return import.meta.env[key] ?? process.env[key];
 }
 
+function decodeEntities(text: string): string {
+  return text
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#0*39;|&#x0*27;|&apos;/gi, "'");
+}
+
 function stripHtmlAndExtractPoster(html: string): {
   posterUrl: string | null;
   reviewText: string | null;
@@ -113,7 +122,7 @@ export async function fetchLetterboxdItems(): Promise<DbFeedItem[]> {
       source: 'letterboxd',
       external_id: guid,
       category: 'movies',
-      title: String(filmTitle),
+      title: decodeEntities(String(filmTitle)),
       subtitle: filmYear ? String(filmYear) : null,
       rating: memberRating,
       occurred_at: occurredAt,

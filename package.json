@@ -10,6 +10,7 @@
     "check": "astro check",
     "backfill": "node --env-file=.env scripts/backfill.mjs",
     "import:strava": "node --env-file=.env scripts/import-strava.mjs",
+    "import:letterboxd": "node --env-file=.env scripts/import-letterboxd.mjs",
     "astro": "astro"
   },
   "dependencies": {
