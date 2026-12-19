@@ -3,73 +3,178 @@ import type { FeedCategory } from '../lib/types';
 
 interface Props {
   activeCategory: FeedCategory | 'all';
+  activeSort?: 'recent' | 'top';
+  showSortToggle?: boolean;
   counts: Record<FeedCategory | 'all', number>;
 }
 
-const { activeCategory, counts } = Astro.props;
+const {
+  activeCategory,
+  activeSort = 'recent',
+  showSortToggle = false,
+  counts,
+} = Astro.props;
 
 const baseFilters: Array<{
   key: FeedCategory | 'all';
+  param: string;
   label: string;
-  dotClass?: string;
 }> = [
-  { key: 'all', label: 'All' },
-  { key: 'writing', label: 'Posts', dotClass: 'bg-ink' },
-  { key: 'fitness', label: 'Fitness', dotClass: 'bg-accent' },
-  { key: 'movies', label: 'Movies', dotClass: 'bg-amber-500' },
-  { key: 'music', label: 'Music', dotClass: 'bg-emerald-500' },
-  { key: 'social', label: 'Social', dotClass: 'bg-sky-500' },
+  { key: 'all', param: 'all', label: 'All entries' },
+  { key: 'writing', param: 'posts', label: 'Posts' },
+  { key: 'fitness', param: 'fitness', label: 'Fitness' },
+  { key: 'movies', param: 'movies', label: 'Movies' },
+  { key: 'music', param: 'music', label: 'Music' },
+  { key: 'social', param: 'social', label: 'Social' },
 ];
 
-// Show Food (Beli) and Books (Hardcover) pills automatically when items exist (or when active)
+// Include Food (Beli) and Books (Hardcover) automatically when entries exist or when selected
 if (counts.food > 0 || activeCategory === 'food') {
-  baseFilters.push({ key: 'food', label: 'Food', dotClass: 'bg-rose-500' });
+  baseFilters.push({ key: 'food', param: 'food', label: 'Food (Beli)' });
 }
 if (counts.books > 0 || activeCategory === 'books') {
-  baseFilters.push({ key: 'books', label: 'Books', dotClass: 'bg-indigo-500' });
+  baseFilters.push({ key: 'books', param: 'books', label: 'Books' });
 }
+
+const activeCount = counts[activeCategory] ?? 0;
+const isFiltered = activeCategory !== 'all' || activeSort !== 'recent';
+const activeCategoryParam =
+  activeCategory === 'writing' ? 'posts' : activeCategory;
 ---
 
-<nav
-  aria-label="Filter stream by category"
+<section
+  aria-label="Filter stream"
   class="sticky top-0 z-20 -mx-4 px-4 sm:-mx-6 sm:px-6 py-3 mb-6 bg-paper/92 backdrop-blur-md border-b border-hairline/75"
 >
-  <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-    {baseFilters.map((f) => {
-      const isActive = activeCategory === f.key;
-      const categoryParam = f.key === 'writing' ? 'posts' : f.key;
-      const href = f.key === 'all' ? '/' : `/?category=${categoryParam}`;
-      const count = counts[f.key] ?? 0;
-
-      return (
-        <a
-          href={href}
-          class:list={[
-            'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-all border',
-            isActive
-              ? 'bg-accent text-white border-accent shadow-xs'
-              : 'bg-surface text-muted border-hairline hover:text-ink hover:border-muted/40',
-          ]}
+  <form
+    id="feed-filter-form"
+    method="get"
+    action="/"
+    class="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-hairline bg-surface px-3 py-2 shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
+  >
+    <div class="flex flex-wrap items-center gap-2.5 sm:gap-3">
+      <!-- Category selector -->
+      <div class="flex items-center gap-2">
+        <label
+          for="category-filter-select"
+          class="font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-muted select-none"
         >
-          {f.dotClass && (
-            <span
-              class:list={[
-                'h-1.5 w-1.5 rounded-full',
-                isActive ? 'bg-white/80' : f.dotClass,
-              ]}
-            />
-          )}
-          <span>{f.label}</span>
-          <span
-            class:list={[
-              'font-mono text-[10px]',
-              isActive ? 'text-white/75' : 'text-muted/70',
-            ]}
+          Filter
+        </label>
+        <div class="relative">
+          <select
+            id="category-filter-select"
+            name="category"
+            class="appearance-none rounded-lg border border-hairline bg-paper pl-3 pr-8 py-1.5 text-xs font-medium text-ink hover:border-muted/50 focus:border-accent focus:outline-none transition-colors cursor-pointer"
           >
-            {count}
-          </span>
+            {baseFilters.map((f) => {
+              const count = counts[f.key] ?? 0;
+              return (
+                <option
+                  value={f.param}
+                  selected={activeCategory === f.key}
+                >
+                  {f.label} ({count.toLocaleString('en-US')})
+                </option>
+              );
+            })}
+          </select>
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 16 16"
+            fill="none"
+            class="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted"
+          >
+            <path
+              d="M4 6l4 4 4-4"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </div>
+      </div>
+
+      <!-- Optional Sort selector (Food / Movies / Books) -->
+      {showSortToggle && (
+        <div class="flex items-center gap-2 pl-2.5 border-l border-hairline">
+          <label
+            for="sort-filter-select"
+            class="font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-muted select-none"
+          >
+            Sort
+          </label>
+          <div class="relative">
+            <select
+              id="sort-filter-select"
+              name="sort"
+              data-category={activeCategoryParam}
+              class="appearance-none rounded-lg border border-hairline bg-paper pl-3 pr-8 py-1.5 text-xs font-medium text-ink hover:border-muted/50 focus:border-accent focus:outline-none transition-colors cursor-pointer"
+            >
+              <option value="recent" selected={activeSort === 'recent'}>
+                Most recent
+              </option>
+              <option value="top" selected={activeSort === 'top'}>
+                Top rated
+              </option>
+            </select>
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 16 16"
+              fill="none"
+              class="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted"
+            >
+              <path
+                d="M4 6l4 4 4-4"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </div>
+        </div>
+      )}
+    </div>
+
+    <div class="flex items-center gap-2.5 text-xs">
+      <span class="font-mono text-[11px] text-muted">
+        {activeCount.toLocaleString('en-US')}{' '}
+        {activeCount === 1 ? 'entry' : 'entries'}
+      </span>
+      {isFiltered && (
+        <a
+          href="/"
+          class="rounded-md border border-hairline bg-paper px-2 py-1 font-mono text-[11px] text-accent hover:border-accent hover:bg-accent-soft transition-colors"
+        >
+          Reset ×
         </a>
-      );
-    })}
-  </div>
-</nav>
+      )}
+    </div>
+  </form>
+</section>
+
+<script>
+  const catSelect = document.getElementById(
+    'category-filter-select',
+  ) as HTMLSelectElement | null;
+  const sortSelect = document.getElementById(
+    'sort-filter-select',
+  ) as HTMLSelectElement | null;
+
+  catSelect?.addEventListener('change', () => {
+    const val = catSelect.value;
+    window.location.href = val === 'all' ? '/' : `/?category=${encodeURIComponent(val)}`;
+  });
+
+  sortSelect?.addEventListener('change', () => {
+    const cat = sortSelect.dataset.category || 'all';
+    const sort = sortSelect.value;
+    const params = new URLSearchParams();
+    if (cat !== 'all') params.set('category', cat);
+    if (sort === 'top') params.set('sort', 'top');
+    const qs = params.toString();
+    window.location.href = qs ? `/?${qs}` : '/';
+  });
+</script>

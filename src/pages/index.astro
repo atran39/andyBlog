@@ -89,6 +89,8 @@ let prevRenderedYear: number | null = null;
 
   <FilterBar
     activeCategory={activeCategory}
+    activeSort={activeSort}
+    showSortToggle={showSortToggle}
     counts={feed.categoryCounts}
   />
 
@@ -129,42 +131,6 @@ let prevRenderedYear: number | null = null;
       </button>
     </div>
   </div>
-
-  {showSortToggle && (
-    <div class="mb-4 flex items-center justify-between text-xs text-muted">
-      <span>
-        {activeCategory === 'food'
-          ? 'Beli Ranked Spots'
-          : activeCategory === 'movies'
-            ? 'Letterboxd Films'
-            : 'Hardcover Books'}
-      </span>
-      <div class="inline-flex rounded-full border border-hairline bg-surface p-0.5">
-        <a
-          href={`/?category=${activeCategory}`}
-          class:list={[
-            'rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors',
-            activeSort === 'recent'
-              ? 'bg-accent text-white'
-              : 'text-muted hover:text-ink',
-          ]}
-        >
-          Recent
-        </a>
-        <a
-          href={`/?category=${activeCategory}&sort=top`}
-          class:list={[
-            'rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors',
-            activeSort === 'top'
-              ? 'bg-accent text-white'
-              : 'text-muted hover:text-ink',
-          ]}
-        >
-          Top Rated
-        </a>
-      </div>
-    </div>
-  )}
 
   <div
     id="feed-list"

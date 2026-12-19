@@ -9,6 +9,12 @@ import { estimateReadTimeMinutes, getPostBySlug } from '../../lib/posts-service'
 const { slug } = Astro.params;
 const isAdmin = isAdminAuthorized(Astro.request, Astro.cookies);
 
+// Never allow edge/CDN caching to leak admin-only UI ("Edit in Admin") or draft previews
+Astro.response.headers.set('Vary', 'Cookie');
+if (isAdmin) {
+  Astro.response.headers.set('Cache-Control', 'private, no-store');
+}
+
 if (!slug) {
   return Astro.redirect('/');
 }

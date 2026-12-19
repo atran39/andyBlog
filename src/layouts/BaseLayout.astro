@@ -9,8 +9,7 @@ interface Props {
 const siteTitle =
   import.meta.env.PUBLIC_SITE_TITLE || "Andy's Feed";
 const siteTagline =
-  import.meta.env.PUBLIC_SITE_TAGLINE ||
-  'Posts, miles, films, records, and thoughts in one stream.';
+  import.meta.env.PUBLIC_SITE_TAGLINE || 'My vibecoded home feed';
 
 const { title, description = siteTagline } = Astro.props;
 const pageTitle = title ? `${title} · ${siteTitle}` : siteTitle;
@@ -54,9 +53,6 @@ const pageTitle = title ? `${title} · ${siteTitle}` : siteTitle;
           <nav class="flex items-center gap-4 text-xs font-medium text-muted">
             <a href="/" class="hover:text-accent transition-colors">Stream</a>
             <a href="/?category=posts" class="hover:text-accent transition-colors">Posts</a>
-            <a href="/?category=fitness" class="hover:text-accent transition-colors">Fitness</a>
-            <a href="/?category=movies" class="hover:text-accent transition-colors">Movies</a>
-            <a href="/?category=music" class="hover:text-accent transition-colors">Music</a>
           </nav>
         </div>
       </header>
