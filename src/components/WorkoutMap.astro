@@ -212,7 +212,9 @@ const serialized = JSON.stringify(polyline);
   }
 
   function initWorkoutMaps() {
-    const shells = document.querySelectorAll<HTMLElement>('.workout-map-shell');
+    const shells = document.querySelectorAll<HTMLElement>(
+      '.workout-map-shell:not([data-observed="true"])',
+    );
     if (shells.length === 0) return;
 
     if ('IntersectionObserver' in window) {
@@ -227,11 +229,19 @@ const serialized = JSON.stringify(polyline);
         },
         { rootMargin: '250px' },
       );
-      shells.forEach((el) => observer.observe(el));
+      shells.forEach((el) => {
+        el.dataset.observed = 'true';
+        observer.observe(el);
+      });
     } else {
-      shells.forEach(mountWorkoutMap);
+      shells.forEach((el) => {
+        el.dataset.observed = 'true';
+        mountWorkoutMap(el);
+      });
     }
   }
 
+  (window as unknown as Record<string, unknown>).__initWorkoutMaps =
+    initWorkoutMaps;
   initWorkoutMaps();
 </script>

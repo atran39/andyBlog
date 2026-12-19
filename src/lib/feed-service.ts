@@ -40,10 +40,12 @@ export interface UnifiedFeedResult {
 export async function getUnifiedFeed(options?: {
   category?: FeedCategory | 'all';
   sort?: 'recent' | 'top';
+  offset?: number;
   limit?: number;
 }): Promise<UnifiedFeedResult> {
   const activeCategory = options?.category ?? 'all';
   const sort = options?.sort ?? 'recent';
+  const offset = Math.max(0, options?.offset ?? 0);
   const limit = options?.limit ?? 40;
 
   // 1. Load local MDX blog posts from Astro Content Collections
@@ -81,7 +83,7 @@ export async function getUnifiedFeed(options?: {
               'id, source, external_id, category, title, subtitle, rating, occurred_at, url, image_url, notes, metadata',
             )
             .order('occurred_at', { ascending: false })
-            .limit(120),
+            .limit(250),
           supabase
             .from('daily_metrics')
             .select('date, sleep_secs, resting_hr, hrv, ctl, atl, readiness, metadata')
@@ -147,7 +149,7 @@ export async function getUnifiedFeed(options?: {
   }
 
   return {
-    items: filtered.slice(0, limit),
+    items: filtered.slice(offset, offset + limit),
     totalCount: filtered.length,
     categoryCounts,
     latestMetric,

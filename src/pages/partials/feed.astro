@@ -1,0 +1,60 @@
+---
+import FeedCard from '../../components/FeedCard.astro';
+import { getUnifiedFeed } from '../../lib/feed-service';
+import type { FeedCategory } from '../../lib/types';
+
+export const partial = true;
+
+const validCategories = new Set<FeedCategory>([
+  'writing',
+  'fitness',
+  'movies',
+  'music',
+  'social',
+  'food',
+  'books',
+]);
+
+const rawCategory = Astro.url.searchParams.get('category') ?? 'all';
+const activeCategory: FeedCategory | 'all' = validCategories.has(
+  rawCategory as FeedCategory,
+)
+  ? (rawCategory as FeedCategory)
+  : 'all';
+
+const rawSort = Astro.url.searchParams.get('sort') ?? 'recent';
+const activeSort: 'recent' | 'top' =
+  rawSort === 'top' &&
+  (activeCategory === 'food' ||
+    activeCategory === 'movies' ||
+    activeCategory === 'books')
+    ? 'top'
+    : 'recent';
+
+const rawOffset = Number(Astro.url.searchParams.get('offset') ?? '0');
+const offset = Number.isFinite(rawOffset) ? Math.max(0, Math.floor(rawOffset)) : 0;
+
+const rawLimit = Number(Astro.url.searchParams.get('limit') ?? '25');
+const limit = Number.isFinite(rawLimit)
+  ? Math.min(Math.max(Math.floor(rawLimit), 1), 50)
+  : 25;
+
+const feed = await getUnifiedFeed({
+  category: activeCategory,
+  sort: activeSort,
+  offset,
+  limit,
+});
+
+const loadedThrough = offset + feed.items.length;
+const remaining = Math.max(0, feed.totalCount - loadedThrough);
+
+Astro.response.headers.set('X-Next-Offset', String(loadedThrough));
+Astro.response.headers.set('X-Remaining', String(remaining));
+Astro.response.headers.set(
+  'Cache-Control',
+  'public, s-maxage=120, stale-while-revalidate=600',
+);
+---
+
+{feed.items.map((item) => <FeedCard item={item} />)}

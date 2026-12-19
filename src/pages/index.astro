@@ -121,7 +121,7 @@ const showSortToggle =
       </a>
     </div>
   ) : (
-    <div class="space-y-4">
+    <div id="feed-list" class="space-y-4">
       {feed.items.map((item) => (
         <FeedCard item={item} />
       ))}
@@ -129,13 +129,78 @@ const showSortToggle =
   )}
 
   {hasMore && (
-    <div class="mt-8 text-center">
+    <div id="load-more-wrap" class="mt-8 text-center">
       <a
+        id="load-more-btn"
         href={nextHref}
-        class="inline-flex items-center gap-2 rounded-full border border-hairline bg-surface px-5 py-2 text-xs font-medium text-ink hover:border-zinc-400 transition-colors shadow-2xs"
+        data-category={activeCategory}
+        data-sort={activeSort}
+        data-offset={feed.items.length}
+        data-page-size="25"
+        class="inline-flex items-center gap-2 rounded-full border border-hairline bg-surface px-5 py-2 text-xs font-medium text-ink hover:border-zinc-400 transition-colors shadow-2xs cursor-pointer"
       >
         Load older entries ({feed.totalCount - feed.items.length} more)
       </a>
     </div>
   )}
 </BaseLayout>
+
+<script>
+  const btn = document.getElementById('load-more-btn') as HTMLAnchorElement | null;
+  const wrap = document.getElementById('load-more-wrap');
+  const feedList = document.getElementById('feed-list');
+
+  btn?.addEventListener('click', async (e) => {
+    e.preventDefault();
+    if (!feedList || btn.dataset.loading === 'true') return;
+
+    btn.dataset.loading = 'true';
+    const prevLabel = btn.textContent || 'Load older entries';
+    btn.textContent = 'Loading...';
+
+    const category = btn.dataset.category || 'all';
+    const sort = btn.dataset.sort || 'recent';
+    const offset = Number(btn.dataset.offset || '25');
+    const pageSize = Number(btn.dataset.pageSize || '25');
+
+    try {
+      const params = new URLSearchParams({
+        category,
+        sort,
+        offset: String(offset),
+        limit: String(pageSize),
+      });
+
+      const res = await fetch(`/partials/feed?${params.toString()}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+      const html = await res.text();
+      const template = document.createElement('template');
+      template.innerHTML = html.trim();
+      feedList.appendChild(template.content);
+
+      // Hydrate overhead satellite maps on any newly appended workout cards
+      const initMaps = (window as unknown as Record<string, unknown>)
+        .__initWorkoutMaps;
+      if (typeof initMaps === 'function') {
+        (initMaps as () => void)();
+      }
+
+      const nextOffset = Number(
+        res.headers.get('X-Next-Offset') || String(offset + pageSize),
+      );
+      const remaining = Number(res.headers.get('X-Remaining') || '0');
+
+      if (remaining > 0) {
+        btn.dataset.offset = String(nextOffset);
+        btn.textContent = `Load older entries (${remaining} more)`;
+      } else {
+        wrap?.remove();
+      }
+    } catch {
+      btn.textContent = prevLabel;
+    } finally {
+      btn.dataset.loading = 'false';
+    }
+  });
+</script>
