@@ -12,7 +12,7 @@ const tags = item.metadata.tags ?? [];
 
 <div class="space-y-3">
   <a href={item.url ?? '#'} class="group block">
-    <h2 class="font-heading text-xl sm:text-[1.35rem] font-semibold tracking-tight text-ink group-hover:text-zinc-600 transition-colors leading-snug">
+    <h2 class="font-heading text-xl sm:text-[1.35rem] font-semibold tracking-tight text-ink group-hover:text-accent transition-colors leading-snug">
       {item.title}
     </h2>
     {item.notes && (
@@ -36,7 +36,7 @@ const tags = item.metadata.tags ?? [];
 
     <a
       href={item.url ?? '#'}
-      class="inline-flex items-center gap-1 text-xs font-medium text-ink hover:opacity-70 transition-opacity"
+      class="inline-flex items-center gap-1 text-xs font-medium text-accent hover:text-accent-dark transition-colors"
     >
       Read post <span aria-hidden="true">→</span>
     </a>

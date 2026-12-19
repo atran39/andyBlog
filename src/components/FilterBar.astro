@@ -14,8 +14,8 @@ const baseFilters: Array<{
   dotClass?: string;
 }> = [
   { key: 'all', label: 'All' },
-  { key: 'writing', label: 'Writing', dotClass: 'bg-zinc-800' },
-  { key: 'fitness', label: 'Fitness', dotClass: 'bg-orange-500' },
+  { key: 'writing', label: 'Writing', dotClass: 'bg-ink' },
+  { key: 'fitness', label: 'Fitness', dotClass: 'bg-accent' },
   { key: 'movies', label: 'Movies', dotClass: 'bg-amber-500' },
   { key: 'music', label: 'Music', dotClass: 'bg-emerald-500' },
   { key: 'social', label: 'Social', dotClass: 'bg-sky-500' },
@@ -46,8 +46,8 @@ if (counts.books > 0) {
           class:list={[
             'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-all border',
             isActive
-              ? 'bg-ink text-white border-ink shadow-xs'
-              : 'bg-surface text-muted border-hairline hover:text-ink hover:border-zinc-300',
+              ? 'bg-accent text-white border-accent shadow-xs'
+              : 'bg-surface text-muted border-hairline hover:text-ink hover:border-muted/40',
           ]}
         >
           {f.dotClass && (

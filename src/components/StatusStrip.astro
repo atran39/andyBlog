@@ -35,7 +35,7 @@ const sleepLabel = formatSleep(latestMetric?.sleep_secs);
   {latestMetric && (
     <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono text-muted shrink-0 border-t sm:border-t-0 pt-2 sm:pt-0 border-hairline">
       <span class="inline-flex items-center gap-1.5 text-ink font-medium">
-        <span class="h-1.5 w-1.5 rounded-full bg-orange-500"></span>
+        <span class="h-1.5 w-1.5 rounded-full bg-accent"></span>
         Garmin
       </span>
       {sleepLabel && <span>{sleepLabel} sleep</span>}

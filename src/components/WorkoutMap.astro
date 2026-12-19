@@ -32,7 +32,7 @@ const serialized = JSON.stringify(polyline);
         <path
           d={svgRoute.d}
           fill="none"
-          stroke="#ea580c"
+          stroke="#d3381c"
           stroke-width="2.75"
           stroke-linecap="round"
           stroke-linejoin="round"
@@ -138,18 +138,18 @@ const serialized = JSON.stringify(polyline);
 
     satelliteLayer.addTo(map);
 
-    // High-contrast route casing + vibrant orange GPS track
+    // High-contrast route casing + vibrant NACT hi-iro scarlet GPS track
     const casing = L.polyline(points, {
-      color: '#09090b',
+      color: '#1b1917',
       weight: 6,
-      opacity: 0.65,
+      opacity: 0.72,
       lineCap: 'round',
       lineJoin: 'round',
     }).addTo(map);
 
     const route = L.polyline(points, {
-      color: '#fb923c',
-      weight: 3.25,
+      color: '#ef4d2f',
+      weight: 3.4,
       opacity: 0.98,
       lineCap: 'round',
       lineJoin: 'round',
@@ -192,13 +192,13 @@ const serialized = JSON.stringify(polyline);
         if (mode === 'satellite') {
           if (map.hasLayer(streetsLayer)) map.removeLayer(streetsLayer);
           if (!map.hasLayer(satelliteLayer)) satelliteLayer.addTo(map);
-          casing.setStyle({ color: '#09090b', opacity: 0.65 });
-          route.setStyle({ color: '#fb923c' });
+          casing.setStyle({ color: '#1b1917', opacity: 0.72 });
+          route.setStyle({ color: '#ef4d2f' });
         } else {
           if (map.hasLayer(satelliteLayer)) map.removeLayer(satelliteLayer);
           if (!map.hasLayer(streetsLayer)) streetsLayer.addTo(map);
-          casing.setStyle({ color: '#ffffff', opacity: 0.9 });
-          route.setStyle({ color: '#ea580c' });
+          casing.setStyle({ color: '#ffffff', opacity: 0.92 });
+          route.setStyle({ color: '#d3381c' });
         }
 
         buttons.forEach((b) => {

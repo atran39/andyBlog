@@ -6,11 +6,15 @@
   --font-heading: "Saira", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  --color-paper: #faf9f6;
-  --color-surface: #ffffff;
-  --color-ink: #18181b;
-  --color-muted: #64646c;
-  --color-hairline: #e7e5df;
+  /* National Art Center, Tokyo (NACT) palette */
+  --color-paper: #f7f6f3;        /* warm gallery plaster */
+  --color-surface: #ffffff;      /* exhibition placard */
+  --color-ink: #2b2825;          /* deep keshizumi-iro (cinder charcoal) */
+  --color-muted: #5e5851;        /* keshizumi-iro midtone */
+  --color-hairline: #e3e0d9;     /* architectural rule */
+  --color-accent: #d3381c;       /* hi-iro (traditional Japanese scarlet) */
+  --color-accent-dark: #b42e16;
+  --color-accent-soft: #fdf2f0;
 }
 
 @layer base {
@@ -30,7 +34,7 @@
 
 /* Editorial prose styling for MDX blog posts */
 .prose-editorial {
-  color: #27272a;
+  color: #36322e;
   font-size: 1.0625rem;
   line-height: 1.8;
 }
@@ -84,17 +88,18 @@
 .prose-editorial a {
   color: var(--color-ink);
   text-decoration: underline;
-  text-decoration-color: #c7c3b8;
+  text-decoration-color: rgba(211, 56, 28, 0.45);
   text-underline-offset: 3px;
-  transition: text-decoration-color 150ms ease;
+  transition: color 150ms ease, text-decoration-color 150ms ease;
 }
 
 .prose-editorial a:hover {
-  text-decoration-color: var(--color-ink);
+  color: var(--color-accent);
+  text-decoration-color: var(--color-accent);
 }
 
 .prose-editorial blockquote {
-  border-left: 2px solid #d6d3cb;
+  border-left: 2px solid var(--color-accent);
   padding-left: 1rem;
   color: var(--color-muted);
   font-style: italic;
