@@ -59,6 +59,7 @@ export interface FeedItemMetadata {
   // Movies (Letterboxd)
   filmYear?: number;
   rewatch?: boolean;
+  liked?: boolean;
   watchedDate?: string;
 
   // Music (Last.fm / ListenBrainz album/artist block or collapsed session)

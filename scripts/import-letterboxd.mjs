@@ -325,9 +325,16 @@ async function main() {
   const diaryRows = readCsvObjects(join(resolvedDir, 'diary.csv'));
   const reviewRows = readCsvObjects(join(resolvedDir, 'reviews.csv'));
   const ratingRows = readCsvObjects(join(resolvedDir, 'ratings.csv'));
+  const likedFilmRows = readCsvObjects(join(resolvedDir, 'likes', 'films.csv'));
   const watchedRows = includeWatched
     ? readCsvObjects(join(resolvedDir, 'watched.csv'))
     : [];
+
+  const likedFilmKeys = new Set(
+    likedFilmRows
+      .filter((r) => (r.Name || '').trim())
+      .map((r) => filmKey(r.Name, parseYear(r.Year))),
+  );
 
   // Index reviews by Letterboxd URI and by (title, year, watchedDate/date)
   const reviewByUri = new Map();
@@ -386,6 +393,7 @@ async function main() {
 
     const rating = parseRating(d.Rating);
     const rewatch = (d.Rewatch || '').trim().toLowerCase() === 'yes';
+    const liked = likedFilmKeys.has(fKey);
     const tags = parseTags(d.Tags);
 
     candidates.push({
@@ -397,6 +405,7 @@ async function main() {
       loggedDate,
       rating,
       rewatch,
+      liked,
       tags,
       review: reviewText,
       externalId:
@@ -425,6 +434,7 @@ async function main() {
       loggedDate,
       rating: parseRating(r.Rating),
       rewatch: (r.Rewatch || '').trim().toLowerCase() === 'yes',
+      liked: likedFilmKeys.has(fKey),
       tags: parseTags(r.Tags),
       review: (r.Review || '').trim() || null,
       externalId:
@@ -447,6 +457,7 @@ async function main() {
       loggedDate: r.date || null,
       rating: r.rating,
       rewatch: false,
+      liked: likedFilmKeys.has(fKey),
       tags: [],
       review: null,
       externalId:
@@ -475,6 +486,7 @@ async function main() {
       loggedDate: date,
       rating: null,
       rewatch: false,
+      liked: likedFilmKeys.has(fKey),
       tags: [],
       review: null,
       externalId:
@@ -536,6 +548,7 @@ async function main() {
         ...(matchedRow.metadata || {}),
         filmYear: matchedRow.metadata?.filmYear ?? c.year,
         rewatch: matchedRow.metadata?.rewatch ?? c.rewatch,
+        ...(c.liked ? { liked: true } : {}),
         watchedDate: matchedRow.metadata?.watchedDate ?? c.watchedDate ?? undefined,
         ...(c.tags.length > 0 ? { tags: c.tags } : {}),
       };
@@ -544,6 +557,7 @@ async function main() {
         cleanTitle !== matchedRow.title ||
         nextRating !== matchedRow.rating ||
         nextNotes !== matchedRow.notes ||
+        (c.liked && !matchedRow.metadata?.liked) ||
         (c.tags.length > 0 && !matchedRow.metadata?.tags);
 
       if (changed) {
@@ -591,6 +605,7 @@ async function main() {
       metadata: {
         filmYear: c.year,
         rewatch: c.rewatch,
+        ...(c.liked ? { liked: true } : {}),
         watchedDate: c.watchedDate ?? undefined,
         ...(c.tags.length > 0 ? { tags: c.tags } : {}),
         origin: c.origin,

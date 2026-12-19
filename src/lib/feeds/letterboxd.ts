@@ -54,6 +54,7 @@ interface LetterboxdRssItem {
   description?: string;
   'letterboxd:watchedDate'?: string;
   'letterboxd:rewatch'?: string;
+  'letterboxd:memberLike'?: string;
   'letterboxd:filmTitle'?: string;
   'letterboxd:filmYear'?: number | string;
   'letterboxd:memberRating'?: number | string;
@@ -106,6 +107,8 @@ export async function fetchLetterboxdItems(): Promise<DbFeedItem[]> {
       : null;
     const rewatch =
       String(item['letterboxd:rewatch'] ?? '').toLowerCase() === 'yes';
+    const liked =
+      String(item['letterboxd:memberLike'] ?? '').toLowerCase() === 'yes';
     const watchedDate = item['letterboxd:watchedDate'];
 
     const occurredAt = item.pubDate
@@ -132,6 +135,7 @@ export async function fetchLetterboxdItems(): Promise<DbFeedItem[]> {
       metadata: {
         filmYear,
         rewatch,
+        ...(liked ? { liked: true } : {}),
         watchedDate,
       },
     });

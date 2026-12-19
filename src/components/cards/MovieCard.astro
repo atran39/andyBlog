@@ -9,6 +9,7 @@ interface Props {
 const { item } = Astro.props;
 const stars = formatStars(item.rating);
 const rewatch = Boolean(item.metadata.rewatch);
+const liked = Boolean(item.metadata.liked);
 ---
 
 <div class="flex gap-4">
@@ -57,6 +58,16 @@ const rewatch = Boolean(item.metadata.rewatch);
             aria-label={`Rated ${item.rating} out of 5 stars`}
           >
             {stars}
+          </span>
+        )}
+        {liked && (
+          <span
+            class="inline-flex items-center gap-1 rounded-md bg-accent-soft border border-accent/25 px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-accent"
+            aria-label="Liked on Letterboxd"
+            title="Liked on Letterboxd"
+          >
+            <span aria-hidden="true">♥</span>
+            <span>Liked</span>
           </span>
         )}
         {rewatch && (
