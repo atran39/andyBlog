@@ -196,7 +196,11 @@ let prevRenderedYear: number | null = null;
         return (
           <>
             {renderDivider && (
-              <div class="flex items-center gap-3 py-2" aria-label={`Year ${itemYear}`}>
+              <div
+                data-auto-year-divider="true"
+                class="flex items-center gap-3 py-2"
+                aria-label={`Year ${itemYear}`}
+              >
                 <span class="h-px flex-1 bg-hairline"></span>
                 <span class="font-display text-xs uppercase tracking-[0.12em] text-muted">
                   {itemYear}
@@ -258,7 +262,41 @@ let prevRenderedYear: number | null = null;
   const loadNewerBtn = document.getElementById('load-newer-btn') as HTMLButtonElement | null;
   const backToLatestBtn = document.getElementById('back-to-latest-btn') as HTMLButtonElement | null;
 
+  function ensureYearDividers() {
+    if (!feedList || feedList.dataset.sort !== 'recent') return;
+    // Remove previously auto-inserted dividers before recomputing cleanly
+    feedList
+      .querySelectorAll('[data-auto-year-divider]')
+      .forEach((el) => el.remove());
+
+    const cards = Array.from(feedList.querySelectorAll<HTMLElement>(':scope > article'));
+    let prevYear: number | null = null;
+
+    for (const card of cards) {
+      const timeEl = card.querySelector<HTMLTimeElement>('time[datetime]');
+      const dt = timeEl?.getAttribute('datetime');
+      if (!dt) continue;
+      const yr = new Date(dt).getUTCFullYear();
+      if (!Number.isFinite(yr)) continue;
+
+      if (prevYear !== null && yr !== prevYear) {
+        const divider = document.createElement('div');
+        divider.dataset.autoYearDivider = 'true';
+        divider.className = 'flex items-center gap-3 py-2';
+        divider.setAttribute('aria-label', `Year ${yr}`);
+        divider.innerHTML = `
+          <span class="h-px flex-1 bg-hairline"></span>
+          <span class="font-display text-xs uppercase tracking-[0.12em] text-muted">${yr}</span>
+          <span class="h-px flex-1 bg-hairline"></span>
+        `;
+        card.before(divider);
+      }
+      prevYear = yr;
+    }
+  }
+
   function rehydrateFeedWidgets() {
+    ensureYearDividers();
     const win = window as unknown as Record<string, unknown>;
     if (typeof win.__initWorkoutMaps === 'function') {
       (win.__initWorkoutMaps as () => void)();
@@ -416,14 +454,20 @@ let prevRenderedYear: number | null = null;
     }
   });
 
-  // Downward: In-place "Load older entries"
-  loadMoreBtn?.addEventListener('click', async (e) => {
-    e.preventDefault();
-    if (!feedList || loadMoreBtn.dataset.loading === 'true') return;
+  // Downward: Continuous infinite scroll + clickable Load More fallback
+  async function loadOlderEntries() {
+    if (
+      !feedList ||
+      !loadMoreBtn ||
+      loadMoreWrap?.classList.contains('hidden') ||
+      loadMoreBtn.dataset.loading === 'true'
+    ) {
+      return;
+    }
 
     loadMoreBtn.dataset.loading = 'true';
     const prevLabel = loadMoreBtn.textContent || 'Load older entries';
-    loadMoreBtn.textContent = 'Loading...';
+    loadMoreBtn.textContent = 'Loading older entries...';
 
     const category = loadMoreBtn.dataset.category || 'all';
     const sort = loadMoreBtn.dataset.sort || 'recent';
@@ -466,7 +510,27 @@ let prevRenderedYear: number | null = null;
     } finally {
       loadMoreBtn.dataset.loading = 'false';
     }
+  }
+
+  loadMoreBtn?.addEventListener('click', (e) => {
+    e.preventDefault();
+    loadOlderEntries();
   });
+
+  // Automatically trigger next batch when scrolling near the bottom
+  if (loadMoreWrap && 'IntersectionObserver' in window) {
+    const infiniteObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            loadOlderEntries();
+          }
+        }
+      },
+      { rootMargin: '700px 0px' },
+    );
+    infiniteObserver.observe(loadMoreWrap);
+  }
 
   // Floating Back to Top button (returns to Latest if jumped into the past)
   const topBtn = document.getElementById('back-to-top-btn');
