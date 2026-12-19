@@ -4,6 +4,8 @@ import type { FeedCategory } from '../lib/types';
 interface Props {
   activeCategory: FeedCategory | 'all';
   activeSort?: 'recent' | 'top';
+  likedOnly?: boolean;
+  likedMoviesCount?: number;
   showSortToggle?: boolean;
   counts: Record<FeedCategory | 'all', number>;
 }
@@ -11,6 +13,8 @@ interface Props {
 const {
   activeCategory,
   activeSort = 'recent',
+  likedOnly = false,
+  likedMoviesCount,
   showSortToggle = false,
   counts,
 } = Astro.props;
@@ -38,6 +42,13 @@ if (counts.books > 0 || activeCategory === 'books') {
 }
 
 const activeParam = activeCategory === 'writing' ? 'posts' : activeCategory;
+
+function buildSubFilterHref(nextSort: 'recent' | 'top', nextLiked: boolean): string {
+  const params = new URLSearchParams({ category: activeParam });
+  if (nextSort === 'top') params.set('sort', 'top');
+  if (activeCategory === 'movies' && nextLiked) params.set('liked', '1');
+  return `/?${params.toString()}`;
+}
 ---
 
 <nav
@@ -83,7 +94,7 @@ const activeParam = activeCategory === 'writing' ? 'posts' : activeCategory;
   </div>
 
   {showSortToggle && (
-    <div class="mt-2.5 pt-2.5 border-t border-hairline/60 flex items-center justify-between text-xs text-muted">
+    <div class="mt-2.5 pt-2.5 border-t border-hairline/60 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
       <span>
         {activeCategory === 'food'
           ? 'Beli Ranked Spots'
@@ -91,29 +102,55 @@ const activeParam = activeCategory === 'writing' ? 'posts' : activeCategory;
             ? 'Letterboxd Films'
             : 'Hardcover Books'}
       </span>
-      <div class="inline-flex rounded-full border border-hairline bg-surface p-0.5">
-        <a
-          href={`/?category=${activeParam}`}
-          class:list={[
-            'rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors',
-            activeSort === 'recent'
-              ? 'bg-accent text-white'
-              : 'text-muted hover:text-ink',
-          ]}
-        >
-          Recent
-        </a>
-        <a
-          href={`/?category=${activeParam}&sort=top`}
-          class:list={[
-            'rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors',
-            activeSort === 'top'
-              ? 'bg-accent text-white'
-              : 'text-muted hover:text-ink',
-          ]}
-        >
-          Top Rated
-        </a>
+      <div class="flex items-center gap-2">
+        {activeCategory === 'movies' && (
+          <a
+            href={buildSubFilterHref(activeSort, !likedOnly)}
+            class:list={[
+              'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors border',
+              likedOnly
+                ? 'bg-accent text-white border-accent shadow-xs'
+                : 'bg-surface text-muted border-hairline hover:text-accent hover:border-accent/50',
+            ]}
+          >
+            <span aria-hidden="true">♥</span>
+            <span>Liked</span>
+            {typeof likedMoviesCount === 'number' && (
+              <span
+                class:list={[
+                  'font-mono text-[10px]',
+                  likedOnly ? 'text-white/80' : 'text-muted/75',
+                ]}
+              >
+                {likedMoviesCount}
+              </span>
+            )}
+          </a>
+        )}
+        <div class="inline-flex rounded-full border border-hairline bg-surface p-0.5">
+          <a
+            href={buildSubFilterHref('recent', likedOnly)}
+            class:list={[
+              'rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors',
+              activeSort === 'recent'
+                ? 'bg-accent text-white'
+                : 'text-muted hover:text-ink',
+            ]}
+          >
+            Recent
+          </a>
+          <a
+            href={buildSubFilterHref('top', likedOnly)}
+            class:list={[
+              'rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors',
+              activeSort === 'top'
+                ? 'bg-accent text-white'
+                : 'text-muted hover:text-ink',
+            ]}
+          >
+            Top Rated
+          </a>
+        </div>
       </div>
     </div>
   )}

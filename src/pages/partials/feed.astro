@@ -32,6 +32,10 @@ const activeSort: 'recent' | 'top' =
     ? 'top'
     : 'recent';
 
+const likedOnly =
+  activeCategory === 'movies' &&
+  Astro.url.searchParams.get('liked') === '1';
+
 const rawAt = Astro.url.searchParams.get('at') ?? null;
 const rawAfter = Astro.url.searchParams.get('after') ?? null;
 const jump = parseTimelineJump(rawAt);
@@ -47,6 +51,7 @@ const limit = Number.isFinite(rawLimit)
 const feed = await getUnifiedFeed({
   category: activeCategory,
   sort: activeSort,
+  likedOnly,
   at: rawAfter ? null : jump.token,
   after: rawAfter,
   offset: rawAfter ? 0 : offset,

@@ -113,6 +113,7 @@ export interface UnifiedFeedResult {
   remainingCount: number;
   timelineBuckets: TimelineBucket[];
   categoryCounts: Record<FeedCategory | 'all', number>;
+  likedMoviesCount?: number;
   latestMetric: DailyMetric | null;
   usingMockData: boolean;
 }
@@ -220,6 +221,7 @@ function mergeTimelineBuckets(
 export async function getUnifiedFeed(options?: {
   category?: FeedCategory | 'all';
   sort?: 'recent' | 'top';
+  likedOnly?: boolean;
   at?: string | null;
   after?: string | null;
   offset?: number;
@@ -227,6 +229,7 @@ export async function getUnifiedFeed(options?: {
 }): Promise<UnifiedFeedResult> {
   const activeCategory = options?.category ?? 'all';
   const sort = options?.sort ?? 'recent';
+  const likedOnly = activeCategory === 'movies' && Boolean(options?.likedOnly);
   const { beforeIso } = parseTimelineJump(options?.at);
   const beforeMs = beforeIso ? new Date(beforeIso).getTime() : null;
   const afterDate = options?.after ? new Date(options.after) : null;
@@ -271,25 +274,36 @@ export async function getUnifiedFeed(options?: {
           ? null
           : activeCategory;
 
-      const [metricRes, bucketsRes, ...countResults] = await Promise.all([
-        supabase
-          .from('daily_metrics')
-          .select(
-            'date, sleep_secs, resting_hr, hrv, ctl, atl, readiness, metadata',
-          )
-          .order('date', { ascending: false })
-          .limit(1)
-          .maybeSingle<DailyMetric>(),
-        activeCategory === 'writing'
-          ? Promise.resolve({ data: [] as Array<{ ym: string; entry_count: number }> })
-          : supabase.rpc('get_timeline_months', { p_category: rpcCategory }),
-        ...DB_CATEGORIES.map((cat) =>
+      const [metricRes, bucketsRes, likedMoviesRes, ...countResults] =
+        await Promise.all([
           supabase
-            .from('feed_items')
-            .select('id', { count: 'exact', head: true })
-            .eq('category', cat),
-        ),
-      ]);
+            .from('daily_metrics')
+            .select(
+              'date, sleep_secs, resting_hr, hrv, ctl, atl, readiness, metadata',
+            )
+            .order('date', { ascending: false })
+            .limit(1)
+            .maybeSingle<DailyMetric>(),
+          activeCategory === 'writing'
+            ? Promise.resolve({ data: [] as Array<{ ym: string; entry_count: number }> })
+            : supabase.rpc('get_timeline_months', { p_category: rpcCategory }),
+          activeCategory === 'movies'
+            ? supabase
+                .from('feed_items')
+                .select('id', { count: 'exact', head: true })
+                .eq('category', 'movies')
+                .eq('metadata->>liked', 'true')
+            : Promise.resolve({ count: 0 }),
+          ...DB_CATEGORIES.map((cat) =>
+            supabase
+              .from('feed_items')
+              .select('id', { count: 'exact', head: true })
+              .eq('category', cat),
+          ),
+        ]);
+
+      const likedMoviesCount =
+        activeCategory === 'movies' ? (likedMoviesRes.count ?? 0) : undefined;
 
       const categoryCounts: Record<FeedCategory | 'all', number> = {
         all: allBlogItems.length,
@@ -333,6 +347,7 @@ export async function getUnifiedFeed(options?: {
             .select('id', { count: 'exact', head: true })
             .gt('occurred_at', newestIso);
           if (activeCategory !== 'all') q = q.eq('category', activeCategory);
+          if (likedOnly) q = q.eq('metadata->>liked', 'true');
           const { count } = await q;
           return (count ?? 0) > 0;
         };
@@ -365,11 +380,15 @@ export async function getUnifiedFeed(options?: {
           }
 
           if (activeCategory !== 'all') {
-            const { data: rows } = await supabase
+            let upQuery = supabase
               .from('feed_items')
               .select(SELECT_COLUMNS)
               .eq('category', activeCategory)
-              .gt('occurred_at', afterIso)
+              .gt('occurred_at', afterIso);
+            if (likedOnly) {
+              upQuery = upQuery.eq('metadata->>liked', 'true');
+            }
+            const { data: rows } = await upQuery
               .order('occurred_at', { ascending: true })
               .limit(limit + 1);
 
@@ -378,7 +397,9 @@ export async function getUnifiedFeed(options?: {
             const page = list.slice(0, limit).reverse();
             return {
               items: page,
-              totalCount: categoryCounts[activeCategory],
+              totalCount: likedOnly
+                ? (likedMoviesCount ?? categoryCounts[activeCategory])
+                : categoryCounts[activeCategory],
               nextOffset: 0,
               hasMore: false,
               hasNewer,
@@ -386,6 +407,7 @@ export async function getUnifiedFeed(options?: {
               remainingCount: 0,
               timelineBuckets,
               categoryCounts,
+              likedMoviesCount,
               latestMetric,
               usingMockData: false,
             };
@@ -467,6 +489,10 @@ export async function getUnifiedFeed(options?: {
             .select(SELECT_COLUMNS, { count: 'exact' })
             .eq('category', activeCategory);
 
+          if (likedOnly) {
+            query = query.eq('metadata->>liked', 'true');
+          }
+
           if (beforeIso) {
             query = query.lt('occurred_at', beforeIso);
           }
@@ -503,6 +529,7 @@ export async function getUnifiedFeed(options?: {
               remainingCount: remaining,
               timelineBuckets,
               categoryCounts,
+              likedMoviesCount,
               latestMetric,
               usingMockData: false,
             };

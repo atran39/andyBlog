@@ -40,6 +40,10 @@ const activeSort: 'recent' | 'top' =
     ? 'top'
     : 'recent';
 
+const likedOnly =
+  activeCategory === 'movies' &&
+  Astro.url.searchParams.get('liked') === '1';
+
 const rawAtParam =
   Astro.url.searchParams.get('at') ?? Astro.url.searchParams.get('year');
 const jump = parseTimelineJump(rawAtParam);
@@ -52,6 +56,7 @@ const limit = Number.isFinite(rawLimit)
 const feed = await getUnifiedFeed({
   category: activeCategory,
   sort: activeSort,
+  likedOnly,
   at: jump.token,
   limit,
 });
@@ -63,6 +68,7 @@ if (activeCategory !== 'all') {
   nextParams.set('category', activeCategory === 'writing' ? 'posts' : activeCategory);
 }
 if (activeSort === 'top') nextParams.set('sort', 'top');
+if (likedOnly) nextParams.set('liked', '1');
 if (jump.token) nextParams.set('at', jump.token);
 nextParams.set('limit', String(nextLimit));
 const nextHref = `/?${nextParams.toString()}`;
@@ -90,6 +96,8 @@ let prevRenderedYear: number | null = null;
   <FilterBar
     activeCategory={activeCategory}
     activeSort={activeSort}
+    likedOnly={likedOnly}
+    likedMoviesCount={feed.likedMoviesCount}
     showSortToggle={showSortToggle}
     counts={feed.categoryCounts}
   />
@@ -136,6 +144,7 @@ let prevRenderedYear: number | null = null;
     id="feed-list"
     data-category={activeCategory}
     data-sort={activeSort}
+    data-liked={likedOnly ? '1' : ''}
     class="space-y-4 transition-opacity duration-150"
   >
     {feed.items.length === 0 ? (
@@ -193,6 +202,7 @@ let prevRenderedYear: number | null = null;
       href={nextHref}
       data-category={activeCategory}
       data-sort={activeSort}
+      data-liked={likedOnly ? '1' : ''}
       data-at={jump.token ?? ''}
       data-offset={feed.nextOffset}
       data-page-size="20"
@@ -283,6 +293,7 @@ let prevRenderedYear: number | null = null;
     if (!feedList) return;
     const category = feedList.dataset.category || 'all';
     const sort = feedList.dataset.sort || 'recent';
+    const liked = feedList.dataset.liked || '';
     const pageSize = Number(loadMoreBtn?.dataset.pageSize || '20');
 
     feedList.classList.add('opacity-45');
@@ -294,6 +305,7 @@ let prevRenderedYear: number | null = null;
         offset: '0',
         limit: String(pageSize),
       });
+      if (liked === '1') params.set('liked', '1');
       if (token) params.set('at', token);
 
       const res = await fetch(`/partials/feed?${params.toString()}`);
@@ -340,6 +352,7 @@ let prevRenderedYear: number | null = null;
       if (category !== 'all') {
         urlParams.set('category', category === 'writing' ? 'posts' : category);
       }
+      if (liked === '1') urlParams.set('liked', '1');
       if (token) urlParams.set('at', token);
       const nextUrl = urlParams.toString() ? `/?${urlParams.toString()}` : '/';
       window.history.replaceState({}, '', nextUrl);
@@ -399,6 +412,7 @@ let prevRenderedYear: number | null = null;
     loadNewerBtn.textContent = 'Loading newer...';
 
     const category = feedList.dataset.category || 'all';
+    const liked = feedList.dataset.liked || '';
     const anchorEl = feedList.querySelector<HTMLElement>(':scope > article');
     const anchorTopBefore = anchorEl ? anchorEl.getBoundingClientRect().top : 0;
 
@@ -408,6 +422,7 @@ let prevRenderedYear: number | null = null;
         after: newestIso,
         limit: '20',
       });
+      if (liked === '1') params.set('liked', '1');
       const res = await fetch(`/partials/feed?${params.toString()}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
@@ -441,6 +456,7 @@ let prevRenderedYear: number | null = null;
         if (category !== 'all') {
           urlParams.set('category', category === 'writing' ? 'posts' : category);
         }
+        if (liked === '1') urlParams.set('liked', '1');
         const nextUrl = urlParams.toString() ? `/?${urlParams.toString()}` : '/';
         window.history.replaceState({}, '', nextUrl);
         updateTopBtn();
@@ -518,6 +534,7 @@ let prevRenderedYear: number | null = null;
 
     const category = loadMoreBtn.dataset.category || 'all';
     const sort = loadMoreBtn.dataset.sort || 'recent';
+    const liked = loadMoreBtn.dataset.liked || '';
     const at = loadMoreBtn.dataset.at || '';
     const offset = Number(loadMoreBtn.dataset.offset || '20');
     const pageSize = Number(loadMoreBtn.dataset.pageSize || '20');
@@ -529,6 +546,7 @@ let prevRenderedYear: number | null = null;
         offset: String(offset),
         limit: String(pageSize),
       });
+      if (liked === '1') params.set('liked', '1');
       if (at) params.set('at', at);
 
       const res = await fetch(`/partials/feed?${params.toString()}`);
