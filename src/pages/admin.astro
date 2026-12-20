@@ -805,6 +805,81 @@ if (isAuthed) {
         )}
       </section>
 
+      <!-- Panel 4.5: Feed Entries Manager & Duplicate Scanner -->
+      <section class="rounded-2xl border border-hairline bg-surface p-5 space-y-4">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <span class="rounded-md bg-accent-soft border border-accent/25 px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-accent">
+              Feed Cleanup · Deduplication
+            </span>
+            <h2 class="mt-1.5 font-heading text-xl font-semibold text-ink">
+              Manage &amp; Deduplicate Feed Entries
+            </h2>
+            <p class="text-xs text-muted">
+              Scan for duplicate movies, workouts, books, or posts across synced sources and merge/remove extras, or search any entry to delete it.
+            </p>
+          </div>
+          <button
+            id="scan-duplicates-btn"
+            type="button"
+            class="rounded-full bg-ink px-3.5 py-1.5 text-xs font-medium text-white hover:bg-accent transition-colors cursor-pointer"
+          >
+            Scan for Duplicates
+          </button>
+        </div>
+
+        <!-- Duplicate scan results -->
+        <div id="dup-results-wrap" class="hidden space-y-3">
+          <div class="flex items-center justify-between">
+            <p id="dup-summary" class="text-xs font-medium text-ink"></p>
+            <button
+              id="dup-hide-btn"
+              type="button"
+              class="text-xs text-muted hover:text-ink cursor-pointer"
+            >
+              Hide ×
+            </button>
+          </div>
+          <div id="dup-groups-list" class="space-y-3"></div>
+        </div>
+
+        <!-- Search & browse any feed item -->
+        <div class="pt-3 border-t border-hairline space-y-3">
+          <form id="feed-search-form" class="flex flex-wrap items-center gap-2">
+            <select
+              id="feed-search-category"
+              class="rounded-lg border border-hairline bg-paper px-2.5 py-1.5 text-xs font-medium text-ink focus:border-ink focus:outline-none"
+            >
+              <option value="all">All categories</option>
+              <option value="movies">Movies</option>
+              <option value="fitness">Fitness</option>
+              <option value="music">Music</option>
+              <option value="books">Books</option>
+              <option value="food">Food</option>
+              <option value="social">Social</option>
+            </select>
+            <input
+              id="feed-search-q"
+              type="text"
+              placeholder="Search feed entries by title..."
+              class="flex-1 min-w-[180px] rounded-lg border border-hairline bg-paper px-3 py-1.5 text-xs text-ink focus:border-ink focus:outline-none"
+            />
+            <button
+              type="submit"
+              class="rounded-lg border border-hairline bg-paper px-3.5 py-1.5 text-xs font-medium text-ink hover:border-accent hover:text-accent transition-colors cursor-pointer"
+            >
+              Search
+            </button>
+          </form>
+
+          <p id="feed-search-msg" class="text-xs text-muted hidden"></p>
+          <div
+            id="feed-search-results"
+            class="hidden divide-y divide-hairline rounded-xl border border-hairline bg-paper/60 max-h-[380px] overflow-y-auto"
+          ></div>
+        </div>
+      </section>
+
       <!-- Panel 5: 10-Second iPhone Shortcut Recipe -->
       <details class="rounded-2xl border border-hairline bg-surface p-5">
         <summary class="cursor-pointer font-heading text-lg font-semibold text-ink">
@@ -1334,4 +1409,319 @@ if (isAuthed) {
       loadPostIntoEditor(match, true);
     }
   }
+
+  // =========================================================================
+  // Feed Entries Manager & Duplicate Scanner
+  // =========================================================================
+  interface AdminFeedEntry {
+    id: number;
+    source: string;
+    external_id: string;
+    category: string;
+    title: string;
+    subtitle: string | null;
+    rating: number | null;
+    occurred_at: string;
+    url: string | null;
+    image_url: string | null;
+    notes: string | null;
+    hasGps: boolean;
+    photoCount: number;
+    liked: boolean;
+    sportType: string | null;
+  }
+
+  interface DuplicateGroup {
+    key: string;
+    category: string;
+    reason: string;
+    recommendedKeepId: number;
+    items: AdminFeedEntry[];
+  }
+
+  const scanDupBtn = document.getElementById('scan-duplicates-btn') as HTMLButtonElement | null;
+  const dupWrap = document.getElementById('dup-results-wrap');
+  const dupSummary = document.getElementById('dup-summary');
+  const dupList = document.getElementById('dup-groups-list');
+  const dupHideBtn = document.getElementById('dup-hide-btn');
+
+  function formatAdminDate(iso: string): string {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    return d.toLocaleString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+  }
+
+  function buildMetaBadges(entry: AdminFeedEntry): string[] {
+    const badges = [`#${entry.id}`, entry.source, entry.category];
+    if (entry.rating !== null) badges.push(`★ ${entry.rating}`);
+    if (entry.liked) badges.push('♥ Liked');
+    if (entry.hasGps) badges.push('GPS');
+    if (entry.photoCount > 0) badges.push(`${entry.photoCount} photo${entry.photoCount > 1 ? 's' : ''}`);
+    if (entry.image_url && entry.category === 'movies') badges.push('Poster');
+    return badges;
+  }
+
+  async function deleteFeedEntries(
+    ids: number[],
+    mergeIntoId?: number,
+  ): Promise<boolean> {
+    const res = await fetch('/api/admin/feed-items', {
+      method: 'DELETE',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(mergeIntoId ? { ids, mergeIntoId } : { ids }),
+    });
+    const data = await parseResponse(res);
+    return Boolean(res.ok && data.ok);
+  }
+
+  async function runDuplicateScan() {
+    if (!scanDupBtn || !dupWrap || !dupSummary || !dupList) return;
+    scanDupBtn.disabled = true;
+    scanDupBtn.textContent = 'Scanning...';
+    dupWrap.classList.remove('hidden');
+    dupSummary.textContent = 'Scanning feed for potential duplicates...';
+    dupList.textContent = '';
+
+    try {
+      const res = await fetch('/api/admin/feed-items?mode=duplicates', {
+        credentials: 'same-origin',
+      });
+      const data = await parseResponse(res);
+      if (!res.ok || !data.ok) {
+        dupSummary.textContent = data.error || 'Duplicate scan failed.';
+        return;
+      }
+
+      const groups: DuplicateGroup[] = data.groups || [];
+      if (groups.length === 0) {
+        dupSummary.textContent = 'No duplicates found across your feed!';
+        return;
+      }
+
+      dupSummary.textContent = `Found ${groups.length} potential duplicate group${groups.length === 1 ? '' : 's'}:`;
+
+      for (const group of groups) {
+        const card = document.createElement('div');
+        card.className = 'rounded-xl border border-hairline bg-paper p-3.5 space-y-2.5';
+
+        const topRow = document.createElement('div');
+        topRow.className = 'flex flex-wrap items-center justify-between gap-2';
+
+        const reasonEl = document.createElement('span');
+        reasonEl.className = 'font-mono text-[11px] font-medium text-accent';
+        reasonEl.textContent = `${group.category.toUpperCase()} · ${group.reason}`;
+        topRow.appendChild(reasonEl);
+
+        const extraIds = group.items
+          .filter((i) => i.id !== group.recommendedKeepId)
+          .map((i) => i.id);
+
+        if (extraIds.length > 0) {
+          const cleanBtn = document.createElement('button');
+          cleanBtn.type = 'button';
+          cleanBtn.className =
+            'rounded-full bg-ink px-3 py-1 text-[11px] font-medium text-white hover:bg-accent transition-colors cursor-pointer';
+          cleanBtn.textContent = `Keep Recommended & Remove ${extraIds.length}`;
+          cleanBtn.addEventListener('click', async () => {
+            cleanBtn.disabled = true;
+            cleanBtn.textContent = 'Merging...';
+            const ok = await deleteFeedEntries(extraIds, group.recommendedKeepId);
+            if (ok) {
+              card.remove();
+              if (dupList.children.length === 0) {
+                dupSummary.textContent = 'All detected duplicates cleaned up!';
+              }
+            } else {
+              cleanBtn.disabled = false;
+              cleanBtn.textContent = 'Failed — retry';
+            }
+          });
+          topRow.appendChild(cleanBtn);
+        }
+        card.appendChild(topRow);
+
+        const rowsWrap = document.createElement('div');
+        rowsWrap.className = 'divide-y divide-hairline rounded-lg border border-hairline bg-surface overflow-hidden';
+
+        for (const item of group.items) {
+          const row = document.createElement('div');
+          row.className = 'flex flex-wrap items-center justify-between gap-2.5 px-3 py-2.5';
+
+          const left = document.createElement('div');
+          left.className = 'flex items-center gap-2.5 min-w-0 flex-1';
+
+          if (item.image_url) {
+            const img = document.createElement('img');
+            img.src = item.image_url;
+            img.alt = item.title;
+            img.className = 'h-10 w-8 rounded object-cover border border-hairline shrink-0';
+            left.appendChild(img);
+          }
+
+          const info = document.createElement('div');
+          info.className = 'min-w-0 flex-1';
+
+          const titleLine = document.createElement('div');
+          titleLine.className = 'flex flex-wrap items-center gap-1.5';
+
+          const titleSpan = document.createElement('span');
+          titleSpan.className = 'text-xs font-semibold text-ink truncate';
+          titleSpan.textContent = item.subtitle ? `${item.title} (${item.subtitle})` : item.title;
+          titleLine.appendChild(titleSpan);
+
+          if (item.id === group.recommendedKeepId) {
+            const rec = document.createElement('span');
+            rec.className =
+              'rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 font-mono text-[10px] font-medium text-emerald-800';
+            rec.textContent = 'Recommended';
+            titleLine.appendChild(rec);
+          }
+          info.appendChild(titleLine);
+
+          const metaLine = document.createElement('p');
+          metaLine.className = 'font-mono text-[10px] text-muted truncate mt-0.5';
+          metaLine.textContent = `${formatAdminDate(item.occurred_at)} · ${buildMetaBadges(item).join(' · ')} · ${item.external_id}`;
+          info.appendChild(metaLine);
+
+          left.appendChild(info);
+          row.appendChild(left);
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className =
+            'rounded-lg border border-hairline bg-paper px-2.5 py-1 text-[11px] font-medium text-rose-600 hover:bg-rose-50 hover:border-rose-200 transition-colors cursor-pointer shrink-0';
+          delBtn.textContent = 'Delete';
+          delBtn.addEventListener('click', async () => {
+            if (!confirm(`Delete "${item.title}" (#${item.id}, ${item.source})?`)) return;
+            delBtn.disabled = true;
+            const otherKeep = group.items.find((x) => x.id !== item.id)?.id;
+            const ok = await deleteFeedEntries([item.id], otherKeep);
+            if (ok) {
+              row.remove();
+              if (rowsWrap.children.length <= 1) {
+                card.remove();
+                if (dupList.children.length === 0) {
+                  dupSummary.textContent = 'All detected duplicates cleaned up!';
+                }
+              }
+            } else {
+              delBtn.disabled = false;
+            }
+          });
+          row.appendChild(delBtn);
+
+          rowsWrap.appendChild(row);
+        }
+
+        card.appendChild(rowsWrap);
+        dupList.appendChild(card);
+      }
+    } catch (err) {
+      dupSummary.textContent = err instanceof Error ? err.message : 'Scan error.';
+    } finally {
+      scanDupBtn.disabled = false;
+      scanDupBtn.textContent = 'Scan for Duplicates';
+    }
+  }
+
+  scanDupBtn?.addEventListener('click', runDuplicateScan);
+  dupHideBtn?.addEventListener('click', () => dupWrap?.classList.add('hidden'));
+
+  // Search & manage any feed entry
+  const feedSearchForm = document.getElementById('feed-search-form') as HTMLFormElement | null;
+  const feedSearchCat = document.getElementById('feed-search-category') as HTMLSelectElement | null;
+  const feedSearchQ = document.getElementById('feed-search-q') as HTMLInputElement | null;
+  const feedSearchMsg = document.getElementById('feed-search-msg');
+  const feedSearchResults = document.getElementById('feed-search-results');
+
+  feedSearchForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!feedSearchMsg || !feedSearchResults) return;
+
+    const category = feedSearchCat?.value || 'all';
+    const q = feedSearchQ?.value.trim() || '';
+    feedSearchMsg.classList.remove('hidden');
+    feedSearchMsg.textContent = 'Searching...';
+    feedSearchResults.classList.add('hidden');
+    feedSearchResults.textContent = '';
+
+    try {
+      const params = new URLSearchParams({ category, limit: '40' });
+      if (q) params.set('q', q);
+      const res = await fetch(`/api/admin/feed-items?${params.toString()}`, {
+        credentials: 'same-origin',
+      });
+      const data = await parseResponse(res);
+      if (!res.ok || !data.ok) {
+        feedSearchMsg.textContent = data.error || 'Search failed.';
+        return;
+      }
+
+      const items: AdminFeedEntry[] = data.items || [];
+      if (items.length === 0) {
+        feedSearchMsg.textContent = 'No matching feed entries found.';
+        return;
+      }
+
+      feedSearchMsg.textContent = `Showing ${items.length} matching entr${items.length === 1 ? 'y' : 'ies'}:`;
+      feedSearchResults.classList.remove('hidden');
+
+      for (const item of items) {
+        const row = document.createElement('div');
+        row.className = 'flex flex-wrap items-center justify-between gap-2.5 px-3 py-2.5 hover:bg-surface/80';
+
+        const left = document.createElement('div');
+        left.className = 'flex items-center gap-2.5 min-w-0 flex-1';
+
+        if (item.image_url) {
+          const img = document.createElement('img');
+          img.src = item.image_url;
+          img.alt = item.title;
+          img.className = 'h-9 w-9 rounded object-cover border border-hairline shrink-0';
+          left.appendChild(img);
+        }
+
+        const info = document.createElement('div');
+        info.className = 'min-w-0 flex-1';
+
+        const titleEl = document.createElement('p');
+        titleEl.className = 'text-xs font-semibold text-ink truncate';
+        titleEl.textContent = item.subtitle ? `${item.title} · ${item.subtitle}` : item.title;
+        info.appendChild(titleEl);
+
+        const subEl = document.createElement('p');
+        subEl.className = 'font-mono text-[10px] text-muted truncate mt-0.5';
+        subEl.textContent = `${formatAdminDate(item.occurred_at)} · ${buildMetaBadges(item).join(' · ')}`;
+        info.appendChild(subEl);
+
+        left.appendChild(info);
+        row.appendChild(left);
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className =
+          'rounded-lg border border-hairline bg-surface px-2.5 py-1 text-[11px] font-medium text-rose-600 hover:bg-rose-50 hover:border-rose-200 transition-colors cursor-pointer shrink-0';
+        delBtn.textContent = 'Delete';
+        delBtn.addEventListener('click', async () => {
+          if (!confirm(`Delete "${item.title}" (#${item.id}) from your feed?`)) return;
+          delBtn.disabled = true;
+          const ok = await deleteFeedEntries([item.id]);
+          if (ok) row.remove();
+          else delBtn.disabled = false;
+        });
+        row.appendChild(delBtn);
+
+        feedSearchResults.appendChild(row);
+      }
+    } catch (err) {
+      feedSearchMsg.textContent = err instanceof Error ? err.message : 'Search error.';
+    }
+  });
 </script>

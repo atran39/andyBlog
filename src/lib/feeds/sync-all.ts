@@ -60,9 +60,83 @@ export async function runFullSync(): Promise<{
     });
   }
 
-  // 2. Letterboxd RSS
+  // 2. Letterboxd RSS (deduplicates cleanly against any earlier archive imports)
   try {
     const items = await fetchLetterboxdItems();
+    if (items.length > 0) {
+      const oldestMs = Math.min(
+        ...items.map((i) => new Date(i.occurred_at).getTime()),
+      );
+      const windowStart = new Date(
+        oldestMs - 4 * 24 * 60 * 60 * 1000,
+      ).toISOString();
+
+      const { data: recentLb } = await supabase
+        .from('feed_items')
+        .select('id, external_id, title, rating, notes, metadata, occurred_at')
+        .eq('source', 'letterboxd')
+        .gte('occurred_at', windowStart);
+
+      const normTitle = (s: string) =>
+        s
+          .toLowerCase()
+          .normalize('NFKD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/[^a-z0-9]+/g, ' ')
+          .trim();
+
+      const archiveIdsToRemove: number[] = [];
+
+      for (const item of items) {
+        const tNorm = normTitle(item.title);
+        const itemDate =
+          item.metadata.watchedDate || item.occurred_at.slice(0, 10);
+        const itemMs = new Date(`${itemDate}T12:00:00Z`).getTime();
+
+        for (const existing of recentLb ?? []) {
+          const exId = String(existing.external_id ?? '');
+          if (exId === item.external_id) {
+            // Preserve liked/tags set by archive importer on existing RSS row
+            const exMeta = (existing.metadata as FeedItemMetadata) ?? {};
+            if (exMeta.liked && !item.metadata.liked) {
+              item.metadata.liked = true;
+            }
+            continue;
+          }
+          // Only replace archive-imported rows (not separate RSS rewatch entries)
+          const isArchiveRow =
+            exId.startsWith('https://boxd.it/') ||
+            exId.startsWith('letterboxd-diary:') ||
+            exId.startsWith('letterboxd-csv:');
+          if (!isArchiveRow) continue;
+
+          if (normTitle(String(existing.title ?? '')) !== tNorm) continue;
+          const exMeta = (existing.metadata as FeedItemMetadata) ?? {};
+          const exDate =
+            exMeta.watchedDate || String(existing.occurred_at).slice(0, 10);
+          const exMs = new Date(`${exDate}T12:00:00Z`).getTime();
+          if (Math.abs(itemMs - exMs) <= 3 * 24 * 60 * 60 * 1000) {
+            // Carry over any liked flag or review from archive row before removing duplicate
+            if (exMeta.liked) item.metadata.liked = true;
+            if (!item.notes && existing.notes) {
+              item.notes = String(existing.notes);
+            }
+            if (item.rating === null && existing.rating !== null) {
+              item.rating = Number(existing.rating);
+            }
+            archiveIdsToRemove.push(Number(existing.id));
+          }
+        }
+      }
+
+      if (archiveIdsToRemove.length > 0) {
+        await supabase
+          .from('feed_items')
+          .delete()
+          .in('id', archiveIdsToRemove);
+      }
+    }
+
     allItems.push(...items);
     results.push({
       source: 'letterboxd',
