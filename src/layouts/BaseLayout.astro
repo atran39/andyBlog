@@ -53,6 +53,15 @@ const pageTitle = title ? `${title} · ${siteTitle}` : siteTitle;
           <nav class="flex items-center gap-4 text-xs font-medium text-muted">
             <a href="/" class="hover:text-accent transition-colors">Stream</a>
             <a href="/?category=posts" class="hover:text-accent transition-colors">Posts</a>
+            <button
+              id="lucky-day-btn"
+              type="button"
+              title="Jump to a random day in the feed"
+              class="inline-flex items-center gap-1 rounded-full border border-hairline bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:border-accent hover:text-accent transition-colors cursor-pointer"
+            >
+              <span aria-hidden="true">🎲</span>
+              <span id="lucky-day-label-full">I'm Feeling Lucky</span>
+            </button>
           </nav>
         </div>
       </header>
@@ -68,5 +77,29 @@ const pageTitle = title ? `${title} · ${siteTitle}` : siteTitle;
         </span>
       </footer>
     </div>
+
+    <script>
+      // Fallback handler for "I'm Feeling Lucky" on non-stream pages (e.g. /blog/[slug], /admin)
+      const headerLuckyBtn = document.getElementById('lucky-day-btn') as HTMLButtonElement | null;
+      headerLuckyBtn?.addEventListener('click', async () => {
+        // On the main feed page, index.astro handles this in-place without reloading
+        if (document.getElementById('feed-list')) return;
+        headerLuckyBtn.disabled = true;
+        const label = document.getElementById('lucky-day-label-full');
+        if (label) label.textContent = 'Rolling...';
+        try {
+          const res = await fetch('/api/random-day');
+          const data = (await res.json()) as { ok?: boolean; token?: string };
+          if (res.ok && data.ok && data.token) {
+            window.location.href = `/?at=${encodeURIComponent(data.token)}`;
+            return;
+          }
+        } catch {
+          // ignore
+        }
+        headerLuckyBtn.disabled = false;
+        if (label) label.textContent = "I'm Feeling Lucky";
+      });
+    </script>
   </body>
 </html>

@@ -42,7 +42,6 @@ if (counts.books > 0 || activeCategory === 'books') {
 }
 
 const activeParam = activeCategory === 'writing' ? 'posts' : activeCategory;
-const showUtilityRow = activeSort === 'recent' || showSortToggle;
 
 function buildSubFilterHref(nextSort: 'recent' | 'top', nextLiked: boolean): string {
   const params = new URLSearchParams({ category: activeParam });
@@ -95,84 +94,67 @@ function buildSubFilterHref(nextSort: 'recent' | 'top', nextLiked: boolean): str
     })}
   </div>
 
-  <!-- Row 2: Utility bar (I'm Feeling Lucky + optional Liked & Recent/Top Rated controls) -->
-  {showUtilityRow && (
+  <!-- Optional sub-bar for Movies / Books / Food -->
+  {showSortToggle && (
     <div class="mt-2.5 pt-2.5 border-t border-hairline/60 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-      <div class="flex items-center gap-2">
-        {activeSort === 'recent' ? (
-          <button
-            id="lucky-day-btn"
-            type="button"
-            title="Jump to a random day in this feed"
-            class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium whitespace-nowrap transition-all border border-hairline bg-surface text-ink hover:border-accent hover:text-accent hover:bg-accent-soft cursor-pointer shadow-2xs"
-          >
-            <span aria-hidden="true">🎲</span>
-            <span id="lucky-day-label-full">I'm Feeling Lucky</span>
-            <span id="lucky-day-label-short" class="hidden">Lucky</span>
-          </button>
-        ) : (
-          <span>
-            {activeCategory === 'food'
-              ? 'Beli Ranked Spots'
-              : activeCategory === 'movies'
-                ? 'Letterboxd Films'
-                : 'Hardcover Books'}
-          </span>
-        )}
-      </div>
+      <span>
+        {activeCategory === 'food'
+          ? 'Beli Ranked Spots'
+          : activeCategory === 'movies'
+            ? 'Letterboxd Films'
+            : 'Hardcover Books'}
+      </span>
 
-      {showSortToggle && (
-        <div class="flex items-center gap-2">
-          {activeCategory === 'movies' && (
-            <a
-              href={buildSubFilterHref(activeSort, !likedOnly)}
-              class:list={[
-                'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors border',
-                likedOnly
-                  ? 'bg-accent text-white border-accent shadow-xs'
-                  : 'bg-surface text-muted border-hairline hover:text-accent hover:border-accent/50',
-              ]}
-            >
-              <span aria-hidden="true">♥</span>
-              <span>Liked</span>
-              {typeof likedMoviesCount === 'number' && (
-                <span
-                  class:list={[
-                    'font-mono text-[10px]',
-                    likedOnly ? 'text-white/80' : 'text-muted/75',
-                  ]}
-                >
-                  {likedMoviesCount}
-                </span>
-              )}
-            </a>
-          )}
-          <div class="inline-flex rounded-full border border-hairline bg-surface p-0.5">
-            <a
-              href={buildSubFilterHref('recent', likedOnly)}
-              class:list={[
-                'rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors',
-                activeSort === 'recent'
-                  ? 'bg-accent text-white'
-                  : 'text-muted hover:text-ink',
-              ]}
-            >
-              Recent
-            </a>
-            <a
-              href={buildSubFilterHref('top', likedOnly)}
-              class:list={[
-                'rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors',
-                activeSort === 'top'
-                  ? 'bg-accent text-white'
-                  : 'text-muted hover:text-ink',
-              ]}
-            >
-              Top Rated
-            </a>
-          </div>
+      <div class="flex items-center gap-2">
+        {activeCategory === 'movies' && (
+          <a
+            href={buildSubFilterHref(activeSort, !likedOnly)}
+            class:list={[
+              'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors border',
+              likedOnly
+                ? 'bg-accent text-white border-accent shadow-xs'
+                : 'bg-surface text-muted border-hairline hover:text-accent hover:border-accent/50',
+            ]}
+          >
+            <span aria-hidden="true">♥</span>
+            <span>Liked</span>
+            {typeof likedMoviesCount === 'number' && (
+              <span
+                class:list={[
+                  'font-mono text-[10px]',
+                  likedOnly ? 'text-white/80' : 'text-muted/75',
+                ]}
+              >
+                {likedMoviesCount}
+              </span>
+            )}
+          </a>
+        )}
+        <div class="inline-flex rounded-full border border-hairline bg-surface p-0.5">
+          <a
+            href={buildSubFilterHref('recent', likedOnly)}
+            class:list={[
+              'rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors',
+              activeSort === 'recent'
+                ? 'bg-accent text-white'
+                : 'text-muted hover:text-ink',
+            ]}
+          >
+            Recent
+          </a>
+          <a
+            href={buildSubFilterHref('top', likedOnly)}
+            class:list={[
+              'rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors',
+              activeSort === 'top'
+                ? 'bg-accent text-white'
+                : 'text-muted hover:text-ink',
+            ]}
+          >
+            Top Rated
+          </a>
         </div>
-      )}
+      </div>
     </div>
   )}
 </nav>

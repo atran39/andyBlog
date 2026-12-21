@@ -539,6 +539,16 @@ let prevRenderedDayKey: string | null = null;
         label?: string;
       };
       if (data.ok && data.token) {
+        if (feedList.dataset.sort === 'top') {
+          const navParams = new URLSearchParams();
+          if (category !== 'all') {
+            navParams.set('category', category === 'writing' ? 'posts' : category);
+          }
+          if (liked === '1') navParams.set('liked', '1');
+          navParams.set('at', data.token);
+          window.location.href = `/?${navParams.toString()}`;
+          return;
+        }
         await jumpToDate(data.token, data.label ?? data.token);
       }
     } finally {
