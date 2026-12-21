@@ -649,23 +649,24 @@ const isInitiallyPast = Boolean(jump.label || feed.hasNewer);
       const nextUrl = urlParams.toString() ? `/?${urlParams.toString()}` : '/';
       window.history.replaceState({}, '', nextUrl);
 
+      rehydrateFeedWidgets();
+      updateTopBtn();
+      if (!isRollingLucky) {
+        setSplitFlapDate(token);
+      }
+
       // Prevent programmatic jump smooth-scroll from triggering upward infinite load
       suppressUpwardUntil = Date.now() + 900;
 
-      // Scroll smoothly to top of page (when returning to latest) or top of feed stream (only if scrolled deep down)
+      // Scroll smoothly to top of page (when returning to latest) or directly onto the jumped day's first post
       if (!token) {
         window.scrollTo({ top: 0, behavior: 'smooth' });
-      } else if (window.scrollY > 300) {
+      } else {
         const stickyHeight =
           document.getElementById('sticky-feed-controls')?.getBoundingClientRect().height ?? 104;
-        const topTarget = feedList.getBoundingClientRect().top + window.scrollY - stickyHeight - 12;
+        const topTarget =
+          feedList.getBoundingClientRect().top + window.scrollY - stickyHeight - 12;
         window.scrollTo({ top: Math.max(0, topTarget), behavior: 'smooth' });
-      }
-
-      updateTopBtn();
-      rehydrateFeedWidgets();
-      if (!isRollingLucky) {
-        setSplitFlapDate(token);
       }
     } finally {
       feedList.classList.remove('opacity-45');
