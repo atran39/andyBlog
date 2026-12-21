@@ -24,23 +24,40 @@ if (buckets.length > 1) {
   });
 }
 
-// Group populated buckets by year for the mobile Jump-to-Date drawer
+// Group populated buckets by year with full month names for the uncluttered mobile drawer
+const MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
 const bucketsByYear: Array<{
   year: number;
-  months: Array<TimelineBucket & { idx: number; monthShort: string }>;
+  totalCount: number;
+  months: Array<TimelineBucket & { idx: number; monthFull: string }>;
 }> = [];
 const yearGroupMap = new Map<
   number,
-  Array<TimelineBucket & { idx: number; monthShort: string }>
+  Array<TimelineBucket & { idx: number; monthFull: string }>
 >();
 buckets.forEach((b, idx) => {
-  const monthShort = b.label.split(' ')[0] || b.label;
+  const monthFull = MONTH_NAMES[(b.month ?? 1) - 1] || b.label;
   const list = yearGroupMap.get(b.year) ?? [];
-  list.push({ ...b, idx, monthShort });
+  list.push({ ...b, idx, monthFull });
   yearGroupMap.set(b.year, list);
 });
 for (const [year, months] of yearGroupMap.entries()) {
-  bucketsByYear.push({ year, months });
+  const totalCount = months.reduce((sum, m) => sum + m.count, 0);
+  bucketsByYear.push({ year, totalCount, months });
 }
 
 // Compute initial current-position percentage & index
@@ -55,7 +72,9 @@ if (activeAt && buckets.length > 1) {
     initialPct = (foundIdx / (buckets.length - 1)) * 100;
   }
 }
-const initialLabel = buckets[initialIdx]?.label ?? buckets[0]?.label ?? '';
+const initialBucket = buckets[initialIdx] ?? buckets[0];
+const initialLabel = initialBucket?.label ?? '';
+const initialYear = initialBucket?.year ?? bucketsByYear[0]?.year ?? 2026;
 ---
 
 {buckets.length > 1 && (
@@ -171,24 +190,24 @@ const initialLabel = buckets[initialIdx]?.label ?? buckets[0]?.label ?? '';
       </svg>
     </button>
 
-    <!-- Mobile & Tablet (< lg): Slide-up Jump-to-Date Drawer -->
+    <!-- Mobile & Tablet (< lg): Clean, Uncluttered Jump-to-Date Drawer (above Leaflet maps) -->
     <div
       id="mobile-timeline-drawer"
       role="dialog"
       aria-modal="true"
       aria-labelledby="mobile-timeline-drawer-title"
-      class="lg:hidden fixed inset-0 z-50 hidden"
+      class="lg:hidden fixed inset-0 z-[1200] hidden"
     >
       <!-- Dimmed backdrop -->
       <div
         id="mobile-timeline-backdrop"
-        class="absolute inset-0 bg-ink/35 backdrop-blur-[2px] opacity-0 transition-opacity duration-200"
+        class="absolute inset-0 bg-ink/40 backdrop-blur-[2px] opacity-0 transition-opacity duration-200"
       ></div>
 
       <!-- Bottom sheet -->
       <div
         id="mobile-timeline-sheet"
-        class="absolute inset-x-0 bottom-0 max-h-[76vh] flex flex-col rounded-t-2xl border-t border-hairline bg-surface shadow-2xl translate-y-full transition-transform duration-200 ease-out"
+        class="absolute inset-x-0 bottom-0 max-h-[72vh] flex flex-col rounded-t-2xl border-t border-hairline bg-surface shadow-2xl translate-y-full transition-transform duration-200 ease-out"
       >
         <!-- Drag handle visual cue -->
         <div class="flex justify-center pt-2.5 pb-1">
@@ -196,7 +215,7 @@ const initialLabel = buckets[initialIdx]?.label ?? buckets[0]?.label ?? '';
         </div>
 
         <!-- Drawer header -->
-        <div class="flex items-center justify-between gap-2 px-5 pb-3 pt-1 border-b border-hairline">
+        <div class="flex items-center justify-between gap-2 px-5 pb-3 pt-1">
           <div class="flex items-center gap-2">
             <span class="h-2 w-2 rounded-full bg-accent"></span>
             <h2
@@ -210,7 +229,7 @@ const initialLabel = buckets[initialIdx]?.label ?? buckets[0]?.label ?? '';
             <button
               id="mobile-timeline-latest"
               type="button"
-              class="rounded-full border border-hairline bg-paper px-2.5 py-1 font-mono text-[11px] font-medium text-accent hover:border-accent transition-colors cursor-pointer"
+              class="rounded-full border border-hairline bg-paper px-3 py-1 font-mono text-[11px] font-medium text-accent hover:border-accent transition-colors cursor-pointer"
             >
               Latest
             </button>
@@ -225,40 +244,72 @@ const initialLabel = buckets[initialIdx]?.label ?? buckets[0]?.label ?? '';
           </div>
         </div>
 
-        <!-- Year-grouped populated months -->
-        <div class="overflow-y-auto px-5 py-4 space-y-5">
+        <!-- Clean single-row Year selector tabs -->
+        <div
+          role="tablist"
+          aria-label="Select year"
+          class="flex items-center gap-5 px-5 border-b border-hairline overflow-x-auto no-scrollbar"
+        >
           {bucketsByYear.map((group) => (
-            <div class="space-y-2">
-              <div class="flex items-center gap-2.5">
-                <span class="font-display text-xs uppercase tracking-[0.12em] text-muted">
-                  {group.year}
-                </span>
-                <span class="h-px flex-1 bg-hairline/80"></span>
-              </div>
-              <div class="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                {group.months.map((m) => (
-                  <button
-                    type="button"
-                    data-drawer-jump-idx={m.idx}
-                    class:list={[
-                      'flex items-center justify-between gap-1 rounded-lg border px-2.5 py-2 font-mono text-xs transition-colors cursor-pointer',
-                      m.idx === initialIdx
-                        ? 'bg-accent text-white border-accent shadow-xs'
-                        : 'bg-paper text-ink border-hairline hover:border-accent hover:text-accent',
-                    ]}
-                  >
-                    <span class="font-medium">{m.monthShort}</span>
+            <button
+              type="button"
+              role="tab"
+              data-drawer-year-tab={group.year}
+              aria-selected={group.year === initialYear ? 'true' : 'false'}
+              class:list={[
+                'relative py-2.5 font-display text-xs uppercase tracking-[0.1em] whitespace-nowrap transition-colors cursor-pointer border-b-2 -mb-px',
+                group.year === initialYear
+                  ? 'border-accent text-ink'
+                  : 'border-transparent text-muted hover:text-ink',
+              ]}
+            >
+              {group.year}
+            </button>
+          ))}
+        </div>
+
+        <!-- Spacious vertical month list for the selected year -->
+        <div class="overflow-y-auto px-5 py-2 pb-6">
+          {bucketsByYear.map((group) => (
+            <div
+              data-drawer-year-panel={group.year}
+              class:list={[
+                'divide-y divide-hairline/70',
+                group.year !== initialYear && 'hidden',
+              ]}
+            >
+              {group.months.map((m) => (
+                <button
+                  type="button"
+                  data-drawer-jump-idx={m.idx}
+                  data-drawer-year={group.year}
+                  class:list={[
+                    'w-full flex items-center justify-between gap-3 py-3 px-2 -mx-2 rounded-lg text-left transition-colors cursor-pointer',
+                    m.idx === initialIdx
+                      ? 'bg-accent-soft text-accent'
+                      : 'text-ink hover:bg-paper',
+                  ]}
+                >
+                  <span class="flex items-center gap-2.5">
                     <span
+                      data-active-dot
                       class:list={[
-                        'text-[10px]',
-                        m.idx === initialIdx ? 'text-white/80' : 'text-muted',
+                        'h-1.5 w-1.5 rounded-full shrink-0',
+                        m.idx === initialIdx ? 'bg-accent' : 'bg-transparent',
                       ]}
-                    >
-                      {m.count}
+                    ></span>
+                    <span class="font-heading text-sm font-semibold tracking-tight">
+                      {m.monthFull}
                     </span>
-                  </button>
-                ))}
-              </div>
+                  </span>
+                  <span class="flex items-center gap-2 font-mono text-[11px] text-muted">
+                    <span>
+                      {m.count} {m.count === 1 ? 'entry' : 'entries'}
+                    </span>
+                    <span aria-hidden="true" class="text-muted/60">→</span>
+                  </span>
+                </button>
+              ))}
             </div>
           ))}
         </div>
@@ -346,6 +397,26 @@ const initialLabel = buckets[initialIdx]?.label ?? buckets[0]?.label ?? '';
       tooltip.classList.toggle('scale-95', !show);
     }
 
+    function selectDrawerYear(year: number) {
+      if (!mobileDrawer) return;
+      mobileDrawer
+        .querySelectorAll<HTMLButtonElement>('[data-drawer-year-tab]')
+        .forEach((tab) => {
+          const isSelected = Number(tab.dataset.drawerYearTab) === year;
+          tab.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+          tab.className = isSelected
+            ? 'relative py-2.5 font-display text-xs uppercase tracking-[0.1em] whitespace-nowrap transition-colors cursor-pointer border-b-2 -mb-px border-accent text-ink'
+            : 'relative py-2.5 font-display text-xs uppercase tracking-[0.1em] whitespace-nowrap transition-colors cursor-pointer border-b-2 -mb-px border-transparent text-muted hover:text-ink';
+        });
+
+      mobileDrawer
+        .querySelectorAll<HTMLElement>('[data-drawer-year-panel]')
+        .forEach((panel) => {
+          const isSelected = Number(panel.dataset.drawerYearPanel) === year;
+          panel.classList.toggle('hidden', !isSelected);
+        });
+    }
+
     function updateDrawerActiveState(idx: number) {
       if (!mobileDrawer) return;
       mobileDrawer
@@ -354,13 +425,13 @@ const initialLabel = buckets[initialIdx]?.label ?? buckets[0]?.label ?? '';
           const btnIdx = Number(btn.dataset.drawerJumpIdx);
           const isCurrent = btnIdx === idx;
           btn.className = isCurrent
-            ? 'flex items-center justify-between gap-1 rounded-lg border px-2.5 py-2 font-mono text-xs transition-colors cursor-pointer bg-accent text-white border-accent shadow-xs'
-            : 'flex items-center justify-between gap-1 rounded-lg border px-2.5 py-2 font-mono text-xs transition-colors cursor-pointer bg-paper text-ink border-hairline hover:border-accent hover:text-accent';
-          const countEl = btn.querySelector('span:last-child');
-          if (countEl) {
-            countEl.className = isCurrent
-              ? 'text-[10px] text-white/80'
-              : 'text-[10px] text-muted';
+            ? 'w-full flex items-center justify-between gap-3 py-3 px-2 -mx-2 rounded-lg text-left transition-colors cursor-pointer bg-accent-soft text-accent'
+            : 'w-full flex items-center justify-between gap-3 py-3 px-2 -mx-2 rounded-lg text-left transition-colors cursor-pointer text-ink hover:bg-paper';
+          const dot = btn.querySelector<HTMLElement>('[data-active-dot]');
+          if (dot) {
+            dot.className = isCurrent
+              ? 'h-1.5 w-1.5 rounded-full shrink-0 bg-accent'
+              : 'h-1.5 w-1.5 rounded-full shrink-0 bg-transparent';
           }
         });
     }
@@ -452,6 +523,8 @@ const initialLabel = buckets[initialIdx]?.label ?? buckets[0]?.label ?? '';
     // --- Mobile Jump-to-Date drawer interactions ---
     function openMobileDrawer() {
       if (!mobileDrawer || !mobileBackdrop || !mobileSheet) return;
+      const activeYear = buckets[activeIdx]?.year ?? buckets[0]?.year;
+      if (activeYear) selectDrawerYear(activeYear);
       updateDrawerActiveState(activeIdx);
       mobileDrawer.classList.remove('hidden');
       mobileBtn?.setAttribute('aria-expanded', 'true');
@@ -485,6 +558,15 @@ const initialLabel = buckets[initialIdx]?.label ?? buckets[0]?.label ?? '';
       closeMobileDrawer();
       dispatchJump(0);
     });
+
+    mobileDrawer
+      ?.querySelectorAll<HTMLButtonElement>('[data-drawer-year-tab]')
+      .forEach((tab) => {
+        tab.addEventListener('click', () => {
+          const yr = Number(tab.dataset.drawerYearTab);
+          if (Number.isFinite(yr)) selectDrawerYear(yr);
+        });
+      });
 
     mobileDrawer
       ?.querySelectorAll<HTMLButtonElement>('[data-drawer-jump-idx]')

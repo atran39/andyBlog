@@ -14,7 +14,7 @@ const serialized = JSON.stringify(polyline);
 
 <div
   class:list={[
-    'workout-map-shell relative overflow-hidden rounded-xl border border-hairline bg-zinc-900 select-none',
+    'workout-map-shell relative isolate z-0 overflow-hidden rounded-xl border border-hairline bg-zinc-900 select-none',
     compact ? 'h-52 sm:h-56' : 'h-60 sm:h-72',
   ]}
   data-polyline={serialized}
