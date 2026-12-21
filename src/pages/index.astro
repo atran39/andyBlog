@@ -169,36 +169,21 @@ const isInitiallyPast = Boolean(jump.label || feed.hasNewer);
           <div
             id="jump-past-controls"
             class:list={[
-              'items-center gap-2.5 flex-wrap',
+              'items-center gap-2',
               isInitiallyPast ? 'flex' : 'hidden',
             ]}
           >
-            <div class="flex items-center gap-1.5">
-              <span class="h-1.5 w-1.5 rounded-full bg-accent"></span>
-              <span id="jump-banner-label" class="font-mono font-medium text-ink">
-                {jump.label || 'Past timeline'}
-              </span>
-              <span class="text-muted hidden sm:inline">and earlier</span>
-            </div>
-            <button
-              id="load-newer-btn"
-              type="button"
-              data-category={activeCategory}
-              data-newest-iso={feed.newestItemIso ?? ''}
-              class:list={[
-                'rounded-full border border-hairline bg-surface px-2.5 py-0.5 font-mono text-[11px] font-medium text-ink hover:border-accent hover:text-accent transition-colors cursor-pointer',
-                !feed.hasNewer && 'hidden',
-              ]}
+            <span class="h-1.5 w-1.5 rounded-full bg-accent"></span>
+            <span id="jump-banner-label" class="font-mono font-medium text-ink">
+              {jump.label || 'Past timeline'}
+            </span>
+            <span class="text-muted hidden sm:inline">and earlier</span>
+            <span
+              id="upward-loading-hint"
+              class="hidden font-mono text-[10px] text-muted"
             >
-              ↑ Newer
-            </button>
-            <button
-              id="back-to-latest-btn"
-              type="button"
-              class="font-mono text-[11px] text-accent hover:text-accent-dark transition-colors cursor-pointer"
-            >
-              Latest ×
-            </button>
+              · loading newer...
+            </span>
           </div>
         </div>
 
@@ -238,6 +223,8 @@ const isInitiallyPast = Boolean(jump.label || feed.hasNewer);
     data-category={activeCategory}
     data-sort={activeSort}
     data-liked={likedOnly ? '1' : ''}
+    data-has-newer={feed.hasNewer ? 'true' : 'false'}
+    data-newest-iso={feed.newestItemIso ?? ''}
     class="space-y-4 transition-opacity duration-150"
   >
     {feed.items.length === 0 ? (
@@ -375,8 +362,7 @@ const isInitiallyPast = Boolean(jump.label || feed.hasNewer);
   const timelineLatestHint = document.getElementById('timeline-latest-hint');
   const jumpPastControls = document.getElementById('jump-past-controls');
   const jumpBannerLabel = document.getElementById('jump-banner-label');
-  const loadNewerBtn = document.getElementById('load-newer-btn') as HTMLButtonElement | null;
-  const backToLatestBtn = document.getElementById('back-to-latest-btn') as HTMLButtonElement | null;
+  const upwardLoadingHint = document.getElementById('upward-loading-hint');
   const luckyBtn = document.getElementById('lucky-day-btn') as HTMLButtonElement | null;
   const flapYear = document.getElementById('flap-year');
   const flapMonth = document.getElementById('flap-month');
@@ -649,10 +635,8 @@ const isInitiallyPast = Boolean(jump.label || feed.hasNewer);
       }
       loadMoreWrap?.classList.toggle('hidden', !hasMore);
 
-      if (loadNewerBtn) {
-        loadNewerBtn.dataset.newestIso = newestIso;
-        loadNewerBtn.classList.toggle('hidden', !hasNewer);
-      }
+      feedList.dataset.newestIso = newestIso;
+      feedList.dataset.hasNewer = hasNewer ? 'true' : 'false';
       setTimelinePastMode(Boolean(token), serverLabel || token || undefined);
 
       // Keep browser URL cleanly synced without reloading
@@ -691,10 +675,6 @@ const isInitiallyPast = Boolean(jump.label || feed.hasNewer);
   window.addEventListener('timeline:jump', (e) => {
     const detail = (e as CustomEvent<{ token: string | null; label: string | null }>).detail;
     jumpToDate(detail?.token ?? null, detail?.label ?? null);
-  });
-
-  backToLatestBtn?.addEventListener('click', () => {
-    jumpToDate(null, null);
   });
 
   // Light NACT Split-Flap Random Date Picker — flips Year -> Month -> Day and jumps in place
@@ -736,31 +716,29 @@ const isInitiallyPast = Boolean(jump.label || feed.hasNewer);
 
   luckyBtn?.addEventListener('click', jumpToRandomDay);
 
-  // Bi-directional: "↑ Load newer entries" (prepends above while preserving scroll position!)
+  // Bi-directional upward infinite scroll (prepends newer entries above while preserving scroll anchor)
   let lastUpwardLoadAt = 0;
   let suppressUpwardUntil = 0;
+  let isLoadingNewer = false;
 
-  async function loadNewerEntries(ignoreCooldown = false) {
+  async function loadNewerEntries() {
     if (
       !feedList ||
-      !loadNewerBtn ||
-      loadNewerBtn.classList.contains('hidden') ||
-      loadNewerBtn.dataset.loading === 'true'
+      feedList.dataset.hasNewer !== 'true' ||
+      isLoadingNewer
     ) {
       return;
     }
-    const newestIso = loadNewerBtn.dataset.newestIso;
+    const newestIso = feedList.dataset.newestIso;
     if (!newestIso) return;
 
     const now = Date.now();
-    if (!ignoreCooldown && (now < suppressUpwardUntil || now - lastUpwardLoadAt < 450)) {
+    if (now < suppressUpwardUntil || now - lastUpwardLoadAt < 450) {
       return;
     }
     lastUpwardLoadAt = now;
-
-    loadNewerBtn.dataset.loading = 'true';
-    const prevText = loadNewerBtn.textContent || '↑ Load newer entries';
-    loadNewerBtn.textContent = 'Loading newer...';
+    isLoadingNewer = true;
+    upwardLoadingHint?.classList.remove('hidden');
 
     const category = feedList.dataset.category || 'all';
     const liked = feedList.dataset.liked || '';
@@ -796,10 +774,10 @@ const isInitiallyPast = Boolean(jump.label || feed.hasNewer);
 
       const hasNewer = res.headers.get('X-Has-Newer') === 'true';
       const nextNewestIso = res.headers.get('X-Newest-Iso') || '';
-      if (nextNewestIso) loadNewerBtn.dataset.newestIso = nextNewestIso;
+      if (nextNewestIso) feedList.dataset.newestIso = nextNewestIso;
+      feedList.dataset.hasNewer = hasNewer ? 'true' : 'false';
 
       if (!hasNewer) {
-        loadNewerBtn.classList.add('hidden');
         setTimelinePastMode(false);
         if (loadMoreBtn) loadMoreBtn.dataset.at = '';
         const urlParams = new URLSearchParams();
@@ -811,22 +789,17 @@ const isInitiallyPast = Boolean(jump.label || feed.hasNewer);
         window.history.replaceState({}, '', nextUrl);
         updateTopBtn();
         setSplitFlapDate(null);
-      } else {
-        loadNewerBtn.textContent = prevText;
       }
 
       rehydrateFeedWidgets();
     } catch {
-      loadNewerBtn.textContent = prevText;
+      // ignore transient network failure; next upward scroll retries
     } finally {
-      loadNewerBtn.dataset.loading = 'false';
+      isLoadingNewer = false;
+      upwardLoadingHint?.classList.add('hidden');
       lastUpwardLoadAt = Date.now();
     }
   }
-
-  loadNewerBtn?.addEventListener('click', () => {
-    loadNewerEntries(true);
-  });
 
   // Auto-load newer entries when actively scrolling upward near the top of the feed
   let prevScrollY = window.scrollY;
@@ -840,8 +813,7 @@ const isInitiallyPast = Boolean(jump.label || feed.hasNewer);
       if (
         scrollingUp &&
         feedList &&
-        loadNewerBtn &&
-        !loadNewerBtn.classList.contains('hidden')
+        feedList.dataset.hasNewer === 'true'
       ) {
         const feedTop = feedList.getBoundingClientRect().top;
         if (feedTop > -260) {
@@ -859,8 +831,8 @@ const isInitiallyPast = Boolean(jump.label || feed.hasNewer);
       if (
         e.deltaY < -20 &&
         window.scrollY <= 12 &&
-        loadNewerBtn &&
-        !loadNewerBtn.classList.contains('hidden')
+        feedList &&
+        feedList.dataset.hasNewer === 'true'
       ) {
         loadNewerEntries();
       }
