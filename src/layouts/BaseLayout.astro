@@ -1,6 +1,5 @@
 ---
 import '../styles/global.css';
-import { getDayKey } from '../lib/format';
 
 interface Props {
   title?: string;
@@ -14,15 +13,6 @@ const siteTagline =
 
 const { title, description = siteTagline } = Astro.props;
 const pageTitle = title ? `${title} · ${siteTitle}` : siteTitle;
-
-const MONTH_ABBR = [
-  'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN',
-  'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC',
-];
-const todayKey = getDayKey(new Date().toISOString());
-const [todayYear = '2026', todayMonthNum = '12', todayDay = '20'] =
-  todayKey.split('-');
-const todayMonth = MONTH_ABBR[Math.max(0, Number(todayMonthNum) - 1)] ?? 'DEC';
 ---
 
 <!doctype html>
@@ -60,41 +50,17 @@ const todayMonth = MONTH_ABBR[Math.max(0, Number(todayMonthNum) - 1)] ?? 'DEC';
               </p>
             </div>
           </div>
-          <!-- Shinkansen Split-Flap Time Machine -->
-          <button
-            id="lucky-day-btn"
-            type="button"
-            data-default-year={todayYear}
-            data-default-month={todayMonth}
-            data-default-day={todayDay}
-            title="Spin the split-flap time machine to jump to a random day"
-            class="group inline-flex flex-col items-start gap-1 rounded-xl border border-ink/20 bg-ink px-2.5 py-2 text-left text-white shadow-xs hover:border-accent/80 hover:shadow-md transition-all cursor-pointer select-none self-start sm:self-end"
-          >
-            <span class="w-full flex items-center justify-between gap-3">
-              <span class="inline-flex items-center gap-1.5">
-                <span
-                  id="flap-led"
-                  aria-hidden="true"
-                  class="h-1.5 w-1.5 rounded-full bg-accent transition-transform duration-200 group-hover:scale-125"
-                ></span>
-                <span class="font-mono text-[9px] uppercase tracking-[0.14em] text-white/65 group-hover:text-white/90 transition-colors">
-                  Time Machine
-                </span>
-              </span>
-              <span
-                id="flap-spin-icon"
-                aria-hidden="true"
-                class="font-mono text-[10px] text-white/50 group-hover:text-accent transition-colors"
-              >
-                ↺
-              </span>
-            </span>
-            <span class="inline-flex items-center gap-1 font-mono text-[11px] font-semibold tracking-wider tabular-nums text-white">
-              <span id="flap-year" class="flap-tile min-w-[3.1rem] px-1.5 py-0.5">{todayYear}</span>
-              <span id="flap-month" class="flap-tile min-w-[2.45rem] px-1.5 py-0.5">{todayMonth}</span>
-              <span id="flap-day" class="flap-tile min-w-[1.9rem] px-1.5 py-0.5">{todayDay}</span>
-            </span>
-          </button>
+          <div class="flex items-center">
+            <button
+              id="lucky-day-btn"
+              type="button"
+              title="Jump to a random day in the feed"
+              class="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:border-accent hover:text-accent transition-colors cursor-pointer shadow-2xs"
+            >
+              <span aria-hidden="true">🎲</span>
+              <span id="lucky-day-label-full">I'm Feeling Lucky</span>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -111,152 +77,26 @@ const todayMonth = MONTH_ABBR[Math.max(0, Number(todayMonthNum) - 1)] ?? 'DEC';
     </div>
 
     <script>
-      const MONTHS = [
-        'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN',
-        'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC',
-      ];
-      const YEARS = ['2022', '2023', '2024', '2025', '2026'];
-
-      const flapBtn = document.getElementById('lucky-day-btn') as HTMLButtonElement | null;
-      const flapYear = document.getElementById('flap-year');
-      const flapMonth = document.getElementById('flap-month');
-      const flapDay = document.getElementById('flap-day');
-      const flapLed = document.getElementById('flap-led');
-      const flapSpinIcon = document.getElementById('flap-spin-icon');
-
-      function tickTile(el: HTMLElement | null, value: string, lock = false) {
-        if (!el) return;
-        el.textContent = value;
-        el.classList.remove('flap-tick', 'flap-locked');
-        void el.offsetWidth; // restart keyframe cleanly
-        el.classList.add(lock ? 'flap-locked' : 'flap-tick');
-      }
-
-      function parseTokenToFlap(token: string | null): { y: string; m: string; d: string } {
-        const defY = flapBtn?.dataset.defaultYear || '2026';
-        const defM = flapBtn?.dataset.defaultMonth || 'DEC';
-        const defD = flapBtn?.dataset.defaultDay || '20';
-        if (!token) return { y: defY, m: defM, d: defD };
-        const ymd = token.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-        if (ymd) {
-          return {
-            y: ymd[1],
-            m: MONTHS[Math.max(0, Number(ymd[2]) - 1)] || defM,
-            d: ymd[3],
-          };
-        }
-        const ym = token.match(/^(\d{4})-(\d{2})$/);
-        if (ym) {
-          return {
-            y: ym[1],
-            m: MONTHS[Math.max(0, Number(ym[2]) - 1)] || defM,
-            d: '--',
-          };
-        }
-        if (/^\d{4}$/.test(token)) {
-          return { y: token, m: '---', d: '--' };
-        }
-        return { y: defY, m: defM, d: defD };
-      }
-
-      function setSplitFlapDate(token: string | null) {
-        const { y, m, d } = parseTokenToFlap(token);
-        tickTile(flapYear, y, true);
-        tickTile(flapMonth, m, true);
-        tickTile(flapDay, d, true);
-      }
-
-      async function spinSplitFlapTo(
-        targetPromise: Promise<{ token: string; label?: string } | null>,
-      ): Promise<{ token: string; label?: string } | null> {
-        const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-        flapLed?.classList.add('animate-ping');
-        flapSpinIcon?.classList.add('animate-spin');
-
-        if (reducedMotion) {
-          const result = await targetPromise;
-          if (result?.token) setSplitFlapDate(result.token);
-          flapLed?.classList.remove('animate-ping');
-          flapSpinIcon?.classList.remove('animate-spin');
-          return result;
-        }
-
-        let lockYear = false;
-        let lockMonth = false;
-        let lockDay = false;
-        const startedAt = performance.now();
-
-        const intervalId = window.setInterval(() => {
-          if (!lockYear) {
-            tickTile(flapYear, YEARS[Math.floor(Math.random() * YEARS.length)]);
-          }
-          if (!lockMonth) {
-            tickTile(flapMonth, MONTHS[Math.floor(Math.random() * 12)]);
-          }
-          if (!lockDay) {
-            const randDay = String(1 + Math.floor(Math.random() * 28)).padStart(2, '0');
-            tickTile(flapDay, randDay);
-          }
-        }, 60);
-
-        const result = await targetPromise;
-        const elapsed = performance.now() - startedAt;
-        const minSpinMs = 320;
-        if (elapsed < minSpinMs) {
-          await new Promise((r) => setTimeout(r, minSpinMs - elapsed));
-        }
-
-        if (result?.token) {
-          const target = parseTokenToFlap(result.token);
-          lockYear = true;
-          tickTile(flapYear, target.y, true);
-          await new Promise((r) => setTimeout(r, 170));
-
-          lockMonth = true;
-          tickTile(flapMonth, target.m, true);
-          await new Promise((r) => setTimeout(r, 170));
-
-          lockDay = true;
-          tickTile(flapDay, target.d, true);
-          await new Promise((r) => setTimeout(r, 130));
-        } else {
-          setSplitFlapDate(null);
-        }
-
-        window.clearInterval(intervalId);
-        flapLed?.classList.remove('animate-ping');
-        flapSpinIcon?.classList.remove('animate-spin');
-        return result;
-      }
-
-      const win = window as unknown as Record<string, unknown>;
-      win.__spinSplitFlapTo = spinSplitFlapTo;
-      win.__setSplitFlapDate = setSplitFlapDate;
-
-      // Sync initial split-flap readout if URL already has `?at=...`
-      const initialAt = new URLSearchParams(window.location.search).get('at');
-      if (initialAt) {
-        const init = parseTokenToFlap(initialAt);
-        if (flapYear) flapYear.textContent = init.y;
-        if (flapMonth) flapMonth.textContent = init.m;
-        if (flapDay) flapDay.textContent = init.d;
-      }
-
-      // Fallback handler on non-stream pages (e.g. /blog/[slug], /admin)
-      flapBtn?.addEventListener('click', async () => {
+      // Fallback handler for "I'm Feeling Lucky" on non-stream pages (e.g. /blog/[slug], /admin)
+      const headerLuckyBtn = document.getElementById('lucky-day-btn') as HTMLButtonElement | null;
+      headerLuckyBtn?.addEventListener('click', async () => {
+        // On the main feed page, index.astro handles this in-place without reloading
         if (document.getElementById('feed-list')) return;
-        flapBtn.disabled = true;
-        const result = await spinSplitFlapTo(
-          fetch('/api/random-day')
-            .then((r) => (r.ok ? r.json() : null))
-            .then((d) => (d?.ok && d?.token ? { token: String(d.token), label: d.label } : null))
-            .catch(() => null),
-        );
-        if (result?.token) {
-          window.location.href = `/?at=${encodeURIComponent(result.token)}`;
-          return;
+        headerLuckyBtn.disabled = true;
+        const label = document.getElementById('lucky-day-label-full');
+        if (label) label.textContent = 'Rolling...';
+        try {
+          const res = await fetch('/api/random-day');
+          const data = (await res.json()) as { ok?: boolean; token?: string };
+          if (res.ok && data.ok && data.token) {
+            window.location.href = `/?at=${encodeURIComponent(data.token)}`;
+            return;
+          }
+        } catch {
+          // ignore
         }
-        flapBtn.disabled = false;
+        headerLuckyBtn.disabled = false;
+        if (label) label.textContent = "I'm Feeling Lucky";
       });
     </script>
   </body>

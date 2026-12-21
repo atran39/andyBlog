@@ -142,10 +142,10 @@ let prevRenderedDayKey: string | null = null;
       <button
         id="banner-lucky-btn"
         type="button"
-        title="Spin the time machine to another random day"
+        title="Jump to another random day"
         class="rounded-full border border-hairline bg-paper px-2.5 py-1 font-mono text-[11px] font-medium text-ink hover:border-accent hover:text-accent transition-colors cursor-pointer"
       >
-        ↺ Spin again
+        🎲 Random
       </button>
       <button
         id="back-to-latest-btn"
@@ -484,10 +484,6 @@ let prevRenderedDayKey: string | null = null;
 
       updateTopBtn();
       rehydrateFeedWidgets();
-      const setFlap = (window as unknown as Record<string, unknown>).__setSplitFlapDate;
-      if (typeof setFlap === 'function' && !isRollingLucky) {
-        (setFlap as (t: string | null) => void)(token);
-      }
     } finally {
       feedList.classList.remove('opacity-45');
     }
@@ -502,7 +498,7 @@ let prevRenderedDayKey: string | null = null;
     jumpToDate(null, null);
   });
 
-  // Shinkansen Split-Flap Time Machine — spin Year -> Month -> Day and teleport to a random day
+  // "I'm Feeling Lucky" — teleport to a random populated day in the active category
   const luckyButtons = [
     document.getElementById('lucky-day-btn') as HTMLButtonElement | null,
     document.getElementById('banner-lucky-btn') as HTMLButtonElement | null,
@@ -512,11 +508,16 @@ let prevRenderedDayKey: string | null = null;
   async function jumpToRandomDay() {
     if (!feedList || isRollingLucky) return;
     isRollingLucky = true;
+    const fullLabel = document.getElementById('lucky-day-label-full');
+    const shortLabel = document.getElementById('lucky-day-label-short');
     const bannerBtn = document.getElementById('banner-lucky-btn');
     luckyButtons.forEach((b) => {
       b.disabled = true;
+      b.classList.add('opacity-60');
     });
-    if (bannerBtn) bannerBtn.textContent = '↺ Spinning...';
+    if (fullLabel) fullLabel.textContent = 'Rolling...';
+    if (shortLabel) shortLabel.textContent = '...';
+    if (bannerBtn) bannerBtn.textContent = '🎲 Rolling...';
 
     try {
       const category = feedList.dataset.category || 'all';
@@ -530,39 +531,35 @@ let prevRenderedDayKey: string | null = null;
         params.set('exclude', currentAt);
       }
 
-      const fetchPromise = fetch(`/api/random-day?${params.toString()}`)
-        .then((r) => (r.ok ? r.json() : null))
-        .then((d: { ok?: boolean; token?: string; label?: string } | null) =>
-          d?.ok && d?.token ? { token: d.token, label: d.label } : null,
-        )
-        .catch(() => null);
-
-      const win = window as unknown as Record<string, unknown>;
-      const spinner = win.__spinSplitFlapTo as
-        | ((p: typeof fetchPromise) => Promise<{ token: string; label?: string } | null>)
-        | undefined;
-
-      const result = spinner ? await spinner(fetchPromise) : await fetchPromise;
-
-      if (result?.token) {
+      const res = await fetch(`/api/random-day?${params.toString()}`);
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        ok?: boolean;
+        token?: string;
+        label?: string;
+      };
+      if (data.ok && data.token) {
         if (feedList.dataset.sort === 'top') {
           const navParams = new URLSearchParams();
           if (category !== 'all') {
             navParams.set('category', category === 'writing' ? 'posts' : category);
           }
           if (liked === '1') navParams.set('liked', '1');
-          navParams.set('at', result.token);
+          navParams.set('at', data.token);
           window.location.href = `/?${navParams.toString()}`;
           return;
         }
-        await jumpToDate(result.token, result.label ?? result.token);
+        await jumpToDate(data.token, data.label ?? data.token);
       }
     } finally {
       isRollingLucky = false;
       luckyButtons.forEach((b) => {
         b.disabled = false;
+        b.classList.remove('opacity-60');
       });
-      if (bannerBtn) bannerBtn.textContent = '↺ Spin again';
+      if (fullLabel) fullLabel.textContent = "I'm Feeling Lucky";
+      if (shortLabel) shortLabel.textContent = 'Lucky';
+      if (bannerBtn) bannerBtn.textContent = '🎲 Random';
     }
   }
 
@@ -645,10 +642,6 @@ let prevRenderedDayKey: string | null = null;
         const nextUrl = urlParams.toString() ? `/?${urlParams.toString()}` : '/';
         window.history.replaceState({}, '', nextUrl);
         updateTopBtn();
-        const setFlap = (window as unknown as Record<string, unknown>).__setSplitFlapDate;
-        if (typeof setFlap === 'function') {
-          (setFlap as (t: string | null) => void)(null);
-        }
       } else {
         loadNewerBtn.textContent = prevText;
       }
