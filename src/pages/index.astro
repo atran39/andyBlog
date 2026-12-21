@@ -142,10 +142,10 @@ let prevRenderedDayKey: string | null = null;
       <button
         id="banner-lucky-btn"
         type="button"
-        title="Jump to another random day"
+        title="Roll for another random day"
         class="rounded-full border border-hairline bg-paper px-2.5 py-1 font-mono text-[11px] font-medium text-ink hover:border-accent hover:text-accent transition-colors cursor-pointer"
       >
-        🎲 Random
+        Roll again
       </button>
       <button
         id="back-to-latest-btn"
@@ -498,7 +498,7 @@ let prevRenderedDayKey: string | null = null;
     jumpToDate(null, null);
   });
 
-  // "I'm Feeling Lucky" — teleport to a random populated day in the active category
+  // Tumbling SVG Die ("Roll a Day") — teleport to a random populated day
   const luckyButtons = [
     document.getElementById('lucky-day-btn') as HTMLButtonElement | null,
     document.getElementById('banner-lucky-btn') as HTMLButtonElement | null,
@@ -508,16 +508,11 @@ let prevRenderedDayKey: string | null = null;
   async function jumpToRandomDay() {
     if (!feedList || isRollingLucky) return;
     isRollingLucky = true;
-    const fullLabel = document.getElementById('lucky-day-label-full');
-    const shortLabel = document.getElementById('lucky-day-label-short');
     const bannerBtn = document.getElementById('banner-lucky-btn');
     luckyButtons.forEach((b) => {
       b.disabled = true;
-      b.classList.add('opacity-60');
     });
-    if (fullLabel) fullLabel.textContent = 'Rolling...';
-    if (shortLabel) shortLabel.textContent = '...';
-    if (bannerBtn) bannerBtn.textContent = '🎲 Rolling...';
+    if (bannerBtn) bannerBtn.textContent = 'Rolling...';
 
     try {
       const category = feedList.dataset.category || 'all';
@@ -531,14 +526,21 @@ let prevRenderedDayKey: string | null = null;
         params.set('exclude', currentAt);
       }
 
-      const res = await fetch(`/api/random-day?${params.toString()}`);
-      if (!res.ok) return;
-      const data = (await res.json()) as {
-        ok?: boolean;
-        token?: string;
-        label?: string;
-      };
-      if (data.ok && data.token) {
+      const fetchPromise = fetch(`/api/random-day?${params.toString()}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d: { ok?: boolean; token?: string; label?: string } | null) =>
+          d?.ok && d?.token ? { token: d.token, label: d.label } : null,
+        )
+        .catch(() => null);
+
+      const roller = (window as unknown as Record<string, unknown>)
+        .__rollDieAnimation as
+        | (<T>(p: Promise<T>) => Promise<T>)
+        | undefined;
+
+      const data = roller ? await roller(fetchPromise) : await fetchPromise;
+
+      if (data?.token) {
         if (feedList.dataset.sort === 'top') {
           const navParams = new URLSearchParams();
           if (category !== 'all') {
@@ -555,11 +557,8 @@ let prevRenderedDayKey: string | null = null;
       isRollingLucky = false;
       luckyButtons.forEach((b) => {
         b.disabled = false;
-        b.classList.remove('opacity-60');
       });
-      if (fullLabel) fullLabel.textContent = "I'm Feeling Lucky";
-      if (shortLabel) shortLabel.textContent = 'Lucky';
-      if (bannerBtn) bannerBtn.textContent = '🎲 Random';
+      if (bannerBtn) bannerBtn.textContent = 'Roll again';
     }
   }
 

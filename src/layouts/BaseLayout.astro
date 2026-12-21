@@ -54,11 +54,35 @@ const pageTitle = title ? `${title} · ${siteTitle}` : siteTitle;
             <button
               id="lucky-day-btn"
               type="button"
-              title="Jump to a random day in the feed"
-              class="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:border-accent hover:text-accent transition-colors cursor-pointer shadow-2xs"
+              title="Roll for a random day in the feed"
+              class="group inline-flex items-center gap-2 rounded-full border border-hairline bg-surface px-3.5 py-1.5 text-xs font-medium text-ink hover:border-accent hover:text-accent hover:bg-accent-soft transition-all cursor-pointer shadow-2xs"
             >
-              <span aria-hidden="true">🎲</span>
-              <span id="lucky-day-label-full">I'm Feeling Lucky</span>
+              <svg
+                id="lucky-die-svg"
+                aria-hidden="true"
+                viewBox="0 0 20 20"
+                fill="none"
+                class="h-4 w-4 shrink-0 text-accent transition-transform duration-200 group-hover:-rotate-12"
+              >
+                <rect
+                  x="2.25"
+                  y="2.25"
+                  width="15.5"
+                  height="15.5"
+                  rx="3.5"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  class="fill-surface"
+                />
+                <g id="lucky-die-pips" fill="currentColor">
+                  <circle cx="6.5" cy="6.5" r="1.25" />
+                  <circle cx="13.5" cy="6.5" r="1.25" />
+                  <circle cx="10" cy="10" r="1.25" />
+                  <circle cx="6.5" cy="13.5" r="1.25" />
+                  <circle cx="13.5" cy="13.5" r="1.25" />
+                </g>
+              </svg>
+              <span id="lucky-day-label-full">Roll a Day</span>
             </button>
           </div>
         </div>
@@ -77,26 +101,106 @@ const pageTitle = title ? `${title} · ${siteTitle}` : siteTitle;
     </div>
 
     <script>
-      // Fallback handler for "I'm Feeling Lucky" on non-stream pages (e.g. /blog/[slug], /admin)
+      const DIE_FACES: Record<number, Array<[number, number]>> = {
+        1: [[10, 10]],
+        2: [[6.5, 6.5], [13.5, 13.5]],
+        3: [[6.5, 6.5], [10, 10], [13.5, 13.5]],
+        4: [[6.5, 6.5], [13.5, 6.5], [6.5, 13.5], [13.5, 13.5]],
+        5: [[6.5, 6.5], [13.5, 6.5], [10, 10], [6.5, 13.5], [13.5, 13.5]],
+        6: [[6.5, 6], [13.5, 6], [6.5, 10], [13.5, 10], [6.5, 14], [13.5, 14]],
+      };
+
+      const ROLL_PROMPTS = [
+        'Opening the vault...',
+        'Throwing a dart...',
+        'Rewinding tape...',
+        'Digging up a day...',
+        'Spinning the archive...',
+        'Time warping...',
+      ];
+
       const headerLuckyBtn = document.getElementById('lucky-day-btn') as HTMLButtonElement | null;
+      const dieSvg = document.getElementById('lucky-die-svg');
+      const diePips = document.getElementById('lucky-die-pips');
+      const luckyLabel = document.getElementById('lucky-day-label-full');
+
+      let currentDieFace = 5;
+      let lastPromptIdx = -1;
+
+      function renderDieFace(face: number) {
+        if (!diePips) return;
+        const coords = DIE_FACES[face] || DIE_FACES[5];
+        diePips.textContent = '';
+        for (const [cx, cy] of coords) {
+          const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+          c.setAttribute('cx', String(cx));
+          c.setAttribute('cy', String(cy));
+          c.setAttribute('r', '1.25');
+          diePips.appendChild(c);
+        }
+        currentDieFace = face;
+      }
+
+      async function rollDieAnimation<T>(fetchPromise: Promise<T>): Promise<T> {
+        const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        let promptIdx = Math.floor(Math.random() * ROLL_PROMPTS.length);
+        if (promptIdx === lastPromptIdx) {
+          promptIdx = (promptIdx + 1) % ROLL_PROMPTS.length;
+        }
+        lastPromptIdx = promptIdx;
+
+        if (luckyLabel) luckyLabel.textContent = ROLL_PROMPTS[promptIdx];
+
+        if (reducedMotion) {
+          const res = await fetchPromise;
+          if (luckyLabel) luckyLabel.textContent = 'Roll a Day';
+          return res;
+        }
+
+        dieSvg?.classList.add('die-rolling');
+        const startedAt = performance.now();
+        const faceTimer = window.setInterval(() => {
+          const nextFace = 1 + Math.floor(Math.random() * 6);
+          renderDieFace(nextFace);
+        }, 85);
+
+        const result = await fetchPromise;
+        const elapsed = performance.now() - startedAt;
+        const minRollMs = 460;
+        if (elapsed < minRollMs) {
+          await new Promise((r) => setTimeout(r, minRollMs - elapsed));
+        }
+
+        window.clearInterval(faceTimer);
+        // Settle on a different face from before so the roll visibly lands
+        let finalFace = 1 + Math.floor(Math.random() * 6);
+        if (finalFace === currentDieFace) finalFace = (finalFace % 6) + 1;
+        renderDieFace(finalFace);
+        dieSvg?.classList.remove('die-rolling');
+        if (luckyLabel) luckyLabel.textContent = 'Roll a Day';
+
+        return result;
+      }
+
+      (window as unknown as Record<string, unknown>).__rollDieAnimation = rollDieAnimation;
+
+      // Fallback handler on non-stream pages (e.g. /blog/[slug], /admin)
       headerLuckyBtn?.addEventListener('click', async () => {
-        // On the main feed page, index.astro handles this in-place without reloading
         if (document.getElementById('feed-list')) return;
         headerLuckyBtn.disabled = true;
-        const label = document.getElementById('lucky-day-label-full');
-        if (label) label.textContent = 'Rolling...';
-        try {
-          const res = await fetch('/api/random-day');
-          const data = (await res.json()) as { ok?: boolean; token?: string };
-          if (res.ok && data.ok && data.token) {
-            window.location.href = `/?at=${encodeURIComponent(data.token)}`;
-            return;
-          }
-        } catch {
-          // ignore
+        const result = await rollDieAnimation(
+          fetch('/api/random-day')
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d: { ok?: boolean; token?: string } | null) =>
+              d?.ok && d?.token ? d.token : null,
+            )
+            .catch(() => null),
+        );
+        if (result) {
+          window.location.href = `/?at=${encodeURIComponent(result)}`;
+          return;
         }
         headerLuckyBtn.disabled = false;
-        if (label) label.textContent = "I'm Feeling Lucky";
       });
     </script>
   </body>
