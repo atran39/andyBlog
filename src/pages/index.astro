@@ -508,13 +508,16 @@ let prevRenderedDayKey: string | null = null;
   async function jumpToRandomDay() {
     if (!feedList || isRollingLucky) return;
     isRollingLucky = true;
-    const prevLabels = luckyButtons.map((b) => b.textContent || '');
+    const fullLabel = document.getElementById('lucky-day-label-full');
+    const shortLabel = document.getElementById('lucky-day-label-short');
+    const bannerBtn = document.getElementById('banner-lucky-btn');
     luckyButtons.forEach((b) => {
       b.disabled = true;
       b.classList.add('opacity-60');
     });
-    const mainLucky = document.getElementById('lucky-day-btn');
-    if (mainLucky) mainLucky.textContent = '🎲 Rolling...';
+    if (fullLabel) fullLabel.textContent = 'Rolling...';
+    if (shortLabel) shortLabel.textContent = '...';
+    if (bannerBtn) bannerBtn.textContent = '🎲 Rolling...';
 
     try {
       const category = feedList.dataset.category || 'all';
@@ -540,11 +543,13 @@ let prevRenderedDayKey: string | null = null;
       }
     } finally {
       isRollingLucky = false;
-      luckyButtons.forEach((b, idx) => {
+      luckyButtons.forEach((b) => {
         b.disabled = false;
         b.classList.remove('opacity-60');
-        b.textContent = prevLabels[idx];
       });
+      if (fullLabel) fullLabel.textContent = "I'm Feeling Lucky";
+      if (shortLabel) shortLabel.textContent = 'Lucky';
+      if (bannerBtn) bannerBtn.textContent = '🎲 Random';
     }
   }
 

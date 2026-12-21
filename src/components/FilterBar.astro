@@ -55,53 +55,58 @@ function buildSubFilterHref(nextSort: 'recent' | 'top', nextLiked: boolean): str
   aria-label="Filter stream by category"
   class="sticky top-0 z-20 -mx-4 px-4 sm:-mx-6 sm:px-6 py-3 mb-6 bg-paper/92 backdrop-blur-md border-b border-hairline/75"
 >
-  <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-    {baseFilters.map((f) => {
-      const isActive = activeCategory === f.key;
-      const href = f.key === 'all' ? '/' : `/?category=${f.param}`;
-      const count = counts[f.key] ?? 0;
+  <div class="flex items-center gap-2">
+    <div class="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+      {baseFilters.map((f) => {
+        const isActive = activeCategory === f.key;
+        const href = f.key === 'all' ? '/' : `/?category=${f.param}`;
+        const count = counts[f.key] ?? 0;
 
-      return (
-        <a
-          href={href}
-          class:list={[
-            'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-all border',
-            isActive
-              ? 'bg-accent text-white border-accent shadow-xs'
-              : 'bg-surface text-muted border-hairline hover:text-ink hover:border-muted/40',
-          ]}
-        >
-          {f.dotClass && (
-            <span
-              class:list={[
-                'h-1.5 w-1.5 rounded-full',
-                isActive ? 'bg-white/80' : f.dotClass,
-              ]}
-            />
-          )}
-          <span>{f.label}</span>
-          <span
+        return (
+          <a
+            href={href}
             class:list={[
-              'font-mono text-[10px]',
-              isActive ? 'text-white/75' : 'text-muted/70',
+              'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-all border shrink-0',
+              isActive
+                ? 'bg-accent text-white border-accent shadow-xs'
+                : 'bg-surface text-muted border-hairline hover:text-ink hover:border-muted/40',
             ]}
           >
-            {count}
-          </span>
-        </a>
-      );
-    })}
+            {f.dotClass && (
+              <span
+                class:list={[
+                  'h-1.5 w-1.5 rounded-full',
+                  isActive ? 'bg-white/80' : f.dotClass,
+                ]}
+              />
+            )}
+            <span>{f.label}</span>
+            <span
+              class:list={[
+                'font-mono text-[10px]',
+                isActive ? 'text-white/75' : 'text-muted/70',
+              ]}
+            >
+              {count}
+            </span>
+          </a>
+        );
+      })}
+    </div>
 
     {activeSort === 'recent' && (
-      <button
-        id="lucky-day-btn"
-        type="button"
-        title="Jump to a random day in this feed"
-        class="ml-auto inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-all border border-hairline bg-paper text-ink hover:border-accent hover:text-accent hover:bg-accent-soft cursor-pointer shrink-0"
-      >
-        <span aria-hidden="true">🎲</span>
-        <span>I'm Feeling Lucky</span>
-      </button>
+      <div class="shrink-0 pl-2 border-l border-hairline/80">
+        <button
+          id="lucky-day-btn"
+          type="button"
+          title="Jump to a random day in this feed"
+          class="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-all border border-hairline bg-surface text-ink hover:border-accent hover:text-accent hover:bg-accent-soft cursor-pointer shadow-2xs"
+        >
+          <span aria-hidden="true">🎲</span>
+          <span id="lucky-day-label-full" class="hidden sm:inline">I'm Feeling Lucky</span>
+          <span id="lucky-day-label-short" class="sm:hidden">Lucky</span>
+        </button>
+      </div>
     )}
   </div>
 
