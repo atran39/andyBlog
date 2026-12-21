@@ -50,19 +50,17 @@ const pageTitle = title ? `${title} · ${siteTitle}` : siteTitle;
               </p>
             </div>
           </div>
-          <nav class="flex items-center gap-4 text-xs font-medium text-muted">
-            <a href="/" class="hover:text-accent transition-colors">Stream</a>
-            <a href="/?category=posts" class="hover:text-accent transition-colors">Posts</a>
+          <div class="flex items-center">
             <button
               id="lucky-day-btn"
               type="button"
               title="Jump to a random day in the feed"
-              class="inline-flex items-center gap-1 rounded-full border border-hairline bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:border-accent hover:text-accent transition-colors cursor-pointer"
+              class="inline-flex items-center gap-1.5 rounded-full border border-hairline bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:border-accent hover:text-accent transition-colors cursor-pointer shadow-2xs"
             >
               <span aria-hidden="true">🎲</span>
               <span id="lucky-day-label-full">I'm Feeling Lucky</span>
             </button>
-          </nav>
+          </div>
         </div>
       </header>
 
