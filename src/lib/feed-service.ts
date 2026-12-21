@@ -138,6 +138,29 @@ function formatMonthLabel(year: number, month: number): string {
   }).format(new Date(Date.UTC(year, month - 1, 15)));
 }
 
+function getPacificNextDayMidnightIso(
+  year: number,
+  month: number,
+  day: number,
+): string {
+  // Next calendar date in UTC, then determine Pacific offset (PST = -8h, PDT = -7h) at that wall date
+  const nextUtc = new Date(Date.UTC(year, month - 1, day + 1, 12, 0, 0));
+  const tzPart = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Los_Angeles',
+    timeZoneName: 'shortOffset',
+  })
+    .formatToParts(nextUtc)
+    .find((p) => p.type === 'timeZoneName')?.value;
+  const offsetMatch = tzPart?.match(/GMT([+-])(\d+)/);
+  const offsetHours = offsetMatch
+    ? (offsetMatch[1] === '-' ? -1 : 1) * Number(offsetMatch[2])
+    : -8;
+  // Local midnight 00:00 in GMT-8 is 08:00 UTC; in GMT-7 is 07:00 UTC
+  return new Date(
+    Date.UTC(year, month - 1, day + 1, -offsetHours, 0, 0),
+  ).toISOString();
+}
+
 export function parseTimelineJump(at?: string | null): {
   token: string | null;
   beforeIso: string | null;
@@ -145,6 +168,41 @@ export function parseTimelineJump(at?: string | null): {
 } {
   if (!at) return { token: null, beforeIso: null, label: null };
   const trimmed = at.trim();
+
+  const ymd = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (ymd) {
+    const year = Number(ymd[1]);
+    const month = Number(ymd[2]);
+    const day = Number(ymd[3]);
+    if (
+      year >= 1990 &&
+      year <= 2100 &&
+      month >= 1 &&
+      month <= 12 &&
+      day >= 1 &&
+      day <= 31
+    ) {
+      const check = new Date(Date.UTC(year, month - 1, day, 12, 0, 0));
+      if (
+        check.getUTCFullYear() === year &&
+        check.getUTCMonth() === month - 1 &&
+        check.getUTCDate() === day
+      ) {
+        const token = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const label = new Intl.DateTimeFormat('en-US', {
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+          timeZone: 'UTC',
+        }).format(check);
+        return {
+          token,
+          beforeIso: getPacificNextDayMidnightIso(year, month, day),
+          label,
+        };
+      }
+    }
+  }
 
   const ym = trimmed.match(/^(\d{4})-(\d{2})$/);
   if (ym) {

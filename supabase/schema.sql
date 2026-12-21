@@ -172,6 +172,33 @@ $$;
 
 grant execute on function public.get_timeline_months(text) to anon, authenticated;
 
+-- Pick a uniformly random populated day (Pacific timezone) for "I'm Feeling Lucky"
+create or replace function public.get_random_day(
+  p_category text default null,
+  p_liked_only boolean default false,
+  p_exclude_day text default null
+)
+returns text
+language sql
+volatile
+security invoker
+set search_path = ''
+as $$
+  select day_key
+  from (
+    select distinct
+      to_char(occurred_at at time zone 'America/Los_Angeles', 'YYYY-MM-DD') as day_key
+    from public.feed_items
+    where (p_category is null or category = p_category)
+      and (not p_liked_only or (metadata->>'liked') = 'true')
+  ) d
+  where p_exclude_day is null or d.day_key <> p_exclude_day
+  order by random()
+  limit 1;
+$$;
+
+grant execute on function public.get_random_day(text, boolean, text) to anon, authenticated;
+
 -- Explicitly no anon/authenticated policies on oauth_tokens:
 -- locked down completely so only service_role (server-side) can read/write tokens.
 

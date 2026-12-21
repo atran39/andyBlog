@@ -29,7 +29,10 @@ let initialIdx = 0;
 let initialPct = 0;
 if (activeAt && buckets.length > 1) {
   const foundIdx = buckets.findIndex(
-    (b) => b.token === activeAt || String(b.year) === activeAt,
+    (b) =>
+      b.token === activeAt ||
+      activeAt.startsWith(`${b.token}-`) ||
+      String(b.year) === activeAt,
   );
   if (foundIdx >= 0) {
     initialIdx = foundIdx;

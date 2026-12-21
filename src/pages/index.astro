@@ -140,6 +140,14 @@ let prevRenderedDayKey: string | null = null;
         ↑ Load newer entries
       </button>
       <button
+        id="banner-lucky-btn"
+        type="button"
+        title="Jump to another random day"
+        class="rounded-full border border-hairline bg-paper px-2.5 py-1 font-mono text-[11px] font-medium text-ink hover:border-accent hover:text-accent transition-colors cursor-pointer"
+      >
+        🎲 Random
+      </button>
+      <button
         id="back-to-latest-btn"
         type="button"
         class="font-mono text-[11px] text-accent hover:text-accent-dark transition-colors cursor-pointer"
@@ -488,6 +496,60 @@ let prevRenderedDayKey: string | null = null;
 
   backToLatestBtn?.addEventListener('click', () => {
     jumpToDate(null, null);
+  });
+
+  // "I'm Feeling Lucky" — teleport to a random populated day in the active category
+  const luckyButtons = [
+    document.getElementById('lucky-day-btn') as HTMLButtonElement | null,
+    document.getElementById('banner-lucky-btn') as HTMLButtonElement | null,
+  ].filter((el): el is HTMLButtonElement => Boolean(el));
+
+  let isRollingLucky = false;
+  async function jumpToRandomDay() {
+    if (!feedList || isRollingLucky) return;
+    isRollingLucky = true;
+    const prevLabels = luckyButtons.map((b) => b.textContent || '');
+    luckyButtons.forEach((b) => {
+      b.disabled = true;
+      b.classList.add('opacity-60');
+    });
+    const mainLucky = document.getElementById('lucky-day-btn');
+    if (mainLucky) mainLucky.textContent = '🎲 Rolling...';
+
+    try {
+      const category = feedList.dataset.category || 'all';
+      const liked = feedList.dataset.liked || '';
+      const currentAt = loadMoreBtn?.dataset.at || '';
+      const params = new URLSearchParams({
+        category: category === 'writing' ? 'posts' : category,
+      });
+      if (liked === '1') params.set('liked', '1');
+      if (/^\d{4}-\d{2}-\d{2}$/.test(currentAt)) {
+        params.set('exclude', currentAt);
+      }
+
+      const res = await fetch(`/api/random-day?${params.toString()}`);
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        ok?: boolean;
+        token?: string;
+        label?: string;
+      };
+      if (data.ok && data.token) {
+        await jumpToDate(data.token, data.label ?? data.token);
+      }
+    } finally {
+      isRollingLucky = false;
+      luckyButtons.forEach((b, idx) => {
+        b.disabled = false;
+        b.classList.remove('opacity-60');
+        b.textContent = prevLabels[idx];
+      });
+    }
+  }
+
+  luckyButtons.forEach((btn) => {
+    btn.addEventListener('click', jumpToRandomDay);
   });
 
   // Bi-directional: "↑ Load newer entries" (prepends above while preserving scroll position!)
