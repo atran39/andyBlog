@@ -133,99 +133,105 @@ const isInitiallyPast = Boolean(jump.label || feed.hasNewer);
     </div>
   )}
 
-  <FilterBar
-    activeCategory={activeCategory}
-    activeSort={activeSort}
-    likedOnly={likedOnly}
-    likedMoviesCount={feed.likedMoviesCount}
-    showSortToggle={showSortToggle}
-    counts={feed.categoryCounts}
-  />
+  <!-- Sticky navigation header: Category FilterBar + Unified Timeline/Split-Flap Bar -->
+  <div
+    id="sticky-feed-controls"
+    class="sticky top-0 z-20 -mx-4 px-4 sm:-mx-6 sm:px-6 mb-5 bg-paper/92 backdrop-blur-md border-b border-hairline/80"
+  >
+    <FilterBar
+      activeCategory={activeCategory}
+      activeSort={activeSort}
+      likedOnly={likedOnly}
+      likedMoviesCount={feed.likedMoviesCount}
+      showSortToggle={showSortToggle}
+      counts={feed.categoryCounts}
+    />
 
-  <!-- Unified Timeline Bar: status / past-jump controls on left + NACT Split-Flap Random Date on right -->
-  {activeSort === 'recent' && (
-    <div
-      id="timeline-bar"
-      class="mb-4 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-hairline bg-surface px-3.5 py-2 text-xs shadow-[0_1px_2px_rgba(0,0,0,0.02)]"
-    >
-      <!-- Left: Latest state OR jumped past-date controls -->
-      <div class="flex flex-wrap items-center gap-2.5 min-w-0">
-        <div
-          id="timeline-latest-hint"
-          class:list={[
-            'items-center gap-2 text-muted',
-            isInitiallyPast ? 'hidden' : 'flex',
-          ]}
-        >
-          <span class="h-1.5 w-1.5 rounded-full bg-accent/70"></span>
-          <span class="font-mono text-[11px]">Latest entries</span>
-        </div>
-
-        <div
-          id="jump-past-controls"
-          class:list={[
-            'items-center gap-2.5 flex-wrap',
-            isInitiallyPast ? 'flex' : 'hidden',
-          ]}
-        >
-          <div class="flex items-center gap-1.5">
-            <span class="h-1.5 w-1.5 rounded-full bg-accent"></span>
-            <span id="jump-banner-label" class="font-mono font-medium text-ink">
-              {jump.label || 'Past timeline'}
-            </span>
-            <span class="text-muted hidden sm:inline">and earlier</span>
-          </div>
-          <button
-            id="load-newer-btn"
-            type="button"
-            data-category={activeCategory}
-            data-newest-iso={feed.newestItemIso ?? ''}
+    <!-- Unified Timeline Bar: status / past-jump controls on left + NACT Split-Flap Random Date on right -->
+    {activeSort === 'recent' && (
+      <div
+        id="timeline-bar"
+        class="flex flex-wrap items-center justify-between gap-2 border-t border-hairline/65 py-2 text-xs"
+      >
+        <!-- Left: Latest state OR jumped past-date controls -->
+        <div class="flex flex-wrap items-center gap-2.5 min-w-0">
+          <div
+            id="timeline-latest-hint"
             class:list={[
-              'rounded-full border border-hairline bg-paper px-2.5 py-0.5 font-mono text-[11px] font-medium text-ink hover:border-accent hover:text-accent transition-colors cursor-pointer',
-              !feed.hasNewer && 'hidden',
+              'items-center gap-2 text-muted',
+              isInitiallyPast ? 'hidden' : 'flex',
             ]}
           >
-            ↑ Newer
-          </button>
-          <button
-            id="back-to-latest-btn"
-            type="button"
-            class="font-mono text-[11px] text-accent hover:text-accent-dark transition-colors cursor-pointer"
-          >
-            Latest ×
-          </button>
-        </div>
-      </div>
+            <span class="h-1.5 w-1.5 rounded-full bg-accent/70"></span>
+            <span class="font-mono text-[11px]">Latest entries</span>
+          </div>
 
-      <!-- Right: Light NACT Split-Flap Random Day Spinner -->
-      <button
-        id="lucky-day-btn"
-        type="button"
-        data-default-year={todayYear}
-        data-default-month={todayMonth}
-        data-default-day={todayDay}
-        title="Spin to jump to a random day"
-        aria-label="Spin to jump to a random day"
-        class="group inline-flex items-center gap-1.5 rounded-lg border border-transparent px-1.5 py-0.5 -my-0.5 hover:border-hairline hover:bg-paper/70 transition-all cursor-pointer select-none ml-auto"
-      >
-        <span class="font-mono text-[10px] uppercase tracking-[0.08em] text-muted group-hover:text-accent transition-colors">
-          Random
-        </span>
-        <span class="inline-flex items-center gap-1 font-mono text-[11px] font-medium tracking-wider tabular-nums">
-          <span id="flap-year" class="flap-tile min-w-[2.85rem] px-1.5 py-0.5">{initialFlapYear}</span>
-          <span id="flap-month" class="flap-tile min-w-[2.3rem] px-1.5 py-0.5">{initialFlapMonth}</span>
-          <span id="flap-day" class="flap-tile min-w-[1.75rem] px-1.5 py-0.5">{initialFlapDay}</span>
-        </span>
-        <span
-          id="flap-spin-icon"
-          aria-hidden="true"
-          class="font-mono text-xs text-muted group-hover:text-accent transition-colors"
+          <div
+            id="jump-past-controls"
+            class:list={[
+              'items-center gap-2.5 flex-wrap',
+              isInitiallyPast ? 'flex' : 'hidden',
+            ]}
+          >
+            <div class="flex items-center gap-1.5">
+              <span class="h-1.5 w-1.5 rounded-full bg-accent"></span>
+              <span id="jump-banner-label" class="font-mono font-medium text-ink">
+                {jump.label || 'Past timeline'}
+              </span>
+              <span class="text-muted hidden sm:inline">and earlier</span>
+            </div>
+            <button
+              id="load-newer-btn"
+              type="button"
+              data-category={activeCategory}
+              data-newest-iso={feed.newestItemIso ?? ''}
+              class:list={[
+                'rounded-full border border-hairline bg-surface px-2.5 py-0.5 font-mono text-[11px] font-medium text-ink hover:border-accent hover:text-accent transition-colors cursor-pointer',
+                !feed.hasNewer && 'hidden',
+              ]}
+            >
+              ↑ Newer
+            </button>
+            <button
+              id="back-to-latest-btn"
+              type="button"
+              class="font-mono text-[11px] text-accent hover:text-accent-dark transition-colors cursor-pointer"
+            >
+              Latest ×
+            </button>
+          </div>
+        </div>
+
+        <!-- Right: Light NACT Split-Flap Random Day Spinner -->
+        <button
+          id="lucky-day-btn"
+          type="button"
+          data-default-year={todayYear}
+          data-default-month={todayMonth}
+          data-default-day={todayDay}
+          title="Spin to jump to a random day"
+          aria-label="Spin to jump to a random day"
+          class="group inline-flex items-center gap-1.5 rounded-lg border border-transparent px-1.5 py-0.5 -my-0.5 hover:border-hairline hover:bg-surface/80 transition-all cursor-pointer select-none ml-auto"
         >
-          ↺
-        </span>
-      </button>
-    </div>
-  )}
+          <span class="font-mono text-[10px] uppercase tracking-[0.08em] text-muted group-hover:text-accent transition-colors">
+            Random
+          </span>
+          <span class="inline-flex items-center gap-1 font-mono text-[11px] font-medium tracking-wider tabular-nums">
+            <span id="flap-year" class="flap-tile min-w-[2.85rem] px-1.5 py-0.5">{initialFlapYear}</span>
+            <span id="flap-month" class="flap-tile min-w-[2.3rem] px-1.5 py-0.5">{initialFlapMonth}</span>
+            <span id="flap-day" class="flap-tile min-w-[1.75rem] px-1.5 py-0.5">{initialFlapDay}</span>
+          </span>
+          <span
+            id="flap-spin-icon"
+            aria-hidden="true"
+            class="font-mono text-xs text-muted group-hover:text-accent transition-colors"
+          >
+            ↺
+          </span>
+        </button>
+      </div>
+    )}
+  </div>
 
   <div
     id="feed-list"
@@ -366,7 +372,6 @@ const isInitiallyPast = Boolean(jump.label || feed.hasNewer);
   const feedList = document.getElementById('feed-list');
   const loadMoreWrap = document.getElementById('load-more-wrap');
   const loadMoreBtn = document.getElementById('load-more-btn') as HTMLAnchorElement | null;
-  const timelineBar = document.getElementById('timeline-bar');
   const timelineLatestHint = document.getElementById('timeline-latest-hint');
   const jumpPastControls = document.getElementById('jump-past-controls');
   const jumpBannerLabel = document.getElementById('jump-banner-label');
@@ -663,12 +668,13 @@ const isInitiallyPast = Boolean(jump.label || feed.hasNewer);
       // Prevent programmatic jump smooth-scroll from triggering upward infinite load
       suppressUpwardUntil = Date.now() + 900;
 
-      // Scroll smoothly to top of page (when returning to latest) or timeline bar
+      // Scroll smoothly to top of page (when returning to latest) or top of feed stream (only if scrolled deep down)
       if (!token) {
         window.scrollTo({ top: 0, behavior: 'smooth' });
-      } else {
-        const anchor = timelineBar ?? feedList;
-        const topTarget = anchor.getBoundingClientRect().top + window.scrollY - 84;
+      } else if (window.scrollY > 300) {
+        const stickyHeight =
+          document.getElementById('sticky-feed-controls')?.getBoundingClientRect().height ?? 104;
+        const topTarget = feedList.getBoundingClientRect().top + window.scrollY - stickyHeight - 12;
         window.scrollTo({ top: Math.max(0, topTarget), behavior: 'smooth' });
       }
 
@@ -846,13 +852,13 @@ const isInitiallyPast = Boolean(jump.label || feed.hasNewer);
     { passive: true },
   );
 
-  // Also trigger upward load if the user scrolls wheel UP right at the top after jumping
+  // Also trigger upward load if the user scrolls wheel UP right at the very top after jumping
   window.addEventListener(
     'wheel',
     (e) => {
       if (
         e.deltaY < -20 &&
-        window.scrollY <= 120 &&
+        window.scrollY <= 12 &&
         loadNewerBtn &&
         !loadNewerBtn.classList.contains('hidden')
       ) {
