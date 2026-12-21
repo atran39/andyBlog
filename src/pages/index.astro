@@ -142,10 +142,10 @@ let prevRenderedDayKey: string | null = null;
       <button
         id="banner-lucky-btn"
         type="button"
-        title="Roll for another random day"
+        title="Spin to another random day"
         class="rounded-full border border-hairline bg-paper px-2.5 py-1 font-mono text-[11px] font-medium text-ink hover:border-accent hover:text-accent transition-colors cursor-pointer"
       >
-        Roll again
+        ↺ Random day
       </button>
       <button
         id="back-to-latest-btn"
@@ -484,6 +484,10 @@ let prevRenderedDayKey: string | null = null;
 
       updateTopBtn();
       rehydrateFeedWidgets();
+      const setFlap = (window as unknown as Record<string, unknown>).__setSplitFlapDate;
+      if (typeof setFlap === 'function' && !isRollingLucky) {
+        (setFlap as (t: string | null) => void)(token);
+      }
     } finally {
       feedList.classList.remove('opacity-45');
     }
@@ -498,7 +502,7 @@ let prevRenderedDayKey: string | null = null;
     jumpToDate(null, null);
   });
 
-  // Tumbling SVG Die ("Roll a Day") — teleport to a random populated day
+  // Light NACT Split-Flap Random Date Picker — flips Year -> Month -> Day and jumps in place
   const luckyButtons = [
     document.getElementById('lucky-day-btn') as HTMLButtonElement | null,
     document.getElementById('banner-lucky-btn') as HTMLButtonElement | null,
@@ -512,7 +516,7 @@ let prevRenderedDayKey: string | null = null;
     luckyButtons.forEach((b) => {
       b.disabled = true;
     });
-    if (bannerBtn) bannerBtn.textContent = 'Rolling...';
+    if (bannerBtn) bannerBtn.textContent = '↺ Spinning...';
 
     try {
       const category = feedList.dataset.category || 'all';
@@ -533,12 +537,12 @@ let prevRenderedDayKey: string | null = null;
         )
         .catch(() => null);
 
-      const roller = (window as unknown as Record<string, unknown>)
-        .__rollDieAnimation as
-        | (<T>(p: Promise<T>) => Promise<T>)
+      const spinner = (window as unknown as Record<string, unknown>)
+        .__spinSplitFlapTo as
+        | ((p: typeof fetchPromise) => Promise<{ token: string; label?: string } | null>)
         | undefined;
 
-      const data = roller ? await roller(fetchPromise) : await fetchPromise;
+      const data = spinner ? await spinner(fetchPromise) : await fetchPromise;
 
       if (data?.token) {
         if (feedList.dataset.sort === 'top') {
@@ -558,7 +562,7 @@ let prevRenderedDayKey: string | null = null;
       luckyButtons.forEach((b) => {
         b.disabled = false;
       });
-      if (bannerBtn) bannerBtn.textContent = 'Roll again';
+      if (bannerBtn) bannerBtn.textContent = '↺ Random day';
     }
   }
 
@@ -641,6 +645,10 @@ let prevRenderedDayKey: string | null = null;
         const nextUrl = urlParams.toString() ? `/?${urlParams.toString()}` : '/';
         window.history.replaceState({}, '', nextUrl);
         updateTopBtn();
+        const setFlap = (window as unknown as Record<string, unknown>).__setSplitFlapDate;
+        if (typeof setFlap === 'function') {
+          (setFlap as (t: string | null) => void)(null);
+        }
       } else {
         loadNewerBtn.textContent = prevText;
       }

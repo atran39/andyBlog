@@ -1,5 +1,6 @@
 ---
 import '../styles/global.css';
+import { getDayKey } from '../lib/format';
 
 interface Props {
   title?: string;
@@ -13,6 +14,15 @@ const siteTagline =
 
 const { title, description = siteTagline } = Astro.props;
 const pageTitle = title ? `${title} · ${siteTitle}` : siteTitle;
+
+const MONTH_ABBR = [
+  'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN',
+  'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC',
+];
+const todayKey = getDayKey(new Date().toISOString());
+const [todayYear = '2026', todayMonthNum = '12', todayDay = '20'] =
+  todayKey.split('-');
+const todayMonth = MONTH_ABBR[Math.max(0, Number(todayMonthNum) - 1)] ?? 'DEC';
 ---
 
 <!doctype html>
@@ -50,39 +60,35 @@ const pageTitle = title ? `${title} · ${siteTitle}` : siteTitle;
               </p>
             </div>
           </div>
+          <!-- Light NACT-styled Split-Flap Random Date Bar -->
           <div class="flex items-center">
             <button
               id="lucky-day-btn"
               type="button"
-              title="Roll for a random day in the feed"
-              class="group inline-flex items-center gap-2 rounded-full border border-hairline bg-surface px-3.5 py-1.5 text-xs font-medium text-ink hover:border-accent hover:text-accent hover:bg-accent-soft transition-all cursor-pointer shadow-2xs"
+              data-default-year={todayYear}
+              data-default-month={todayMonth}
+              data-default-day={todayDay}
+              title="Jump to a random day"
+              aria-label="Jump to a random day"
+              class="group inline-flex items-center gap-2 rounded-xl border border-hairline bg-surface px-2.5 py-1.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] hover:border-accent/60 transition-all cursor-pointer select-none"
             >
-              <svg
-                id="lucky-die-svg"
+              <span
+                id="flap-accent-bar"
                 aria-hidden="true"
-                viewBox="0 0 20 20"
-                fill="none"
-                class="h-4 w-4 shrink-0 text-accent transition-transform duration-200 group-hover:-rotate-12"
+                class="h-4 w-[2.5px] rounded-full bg-accent shrink-0 transition-transform duration-200 group-hover:scale-y-110"
+              ></span>
+              <span class="inline-flex items-center gap-1 font-mono text-[11px] font-medium tracking-wider tabular-nums">
+                <span id="flap-year" class="flap-tile min-w-[2.95rem] px-1.5 py-0.5">{todayYear}</span>
+                <span id="flap-month" class="flap-tile min-w-[2.35rem] px-1.5 py-0.5">{todayMonth}</span>
+                <span id="flap-day" class="flap-tile min-w-[1.8rem] px-1.5 py-0.5">{todayDay}</span>
+              </span>
+              <span
+                id="flap-spin-icon"
+                aria-hidden="true"
+                class="pl-0.5 font-mono text-xs text-muted group-hover:text-accent transition-colors"
               >
-                <rect
-                  x="2.25"
-                  y="2.25"
-                  width="15.5"
-                  height="15.5"
-                  rx="3.5"
-                  stroke="currentColor"
-                  stroke-width="1.6"
-                  class="fill-surface"
-                />
-                <g id="lucky-die-pips" fill="currentColor">
-                  <circle cx="6.5" cy="6.5" r="1.25" />
-                  <circle cx="13.5" cy="6.5" r="1.25" />
-                  <circle cx="10" cy="10" r="1.25" />
-                  <circle cx="6.5" cy="13.5" r="1.25" />
-                  <circle cx="13.5" cy="13.5" r="1.25" />
-                </g>
-              </svg>
-              <span id="lucky-day-label-full">Roll a Day</span>
+                ↺
+              </span>
             </button>
           </div>
         </div>
@@ -101,106 +107,150 @@ const pageTitle = title ? `${title} · ${siteTitle}` : siteTitle;
     </div>
 
     <script>
-      const DIE_FACES: Record<number, Array<[number, number]>> = {
-        1: [[10, 10]],
-        2: [[6.5, 6.5], [13.5, 13.5]],
-        3: [[6.5, 6.5], [10, 10], [13.5, 13.5]],
-        4: [[6.5, 6.5], [13.5, 6.5], [6.5, 13.5], [13.5, 13.5]],
-        5: [[6.5, 6.5], [13.5, 6.5], [10, 10], [6.5, 13.5], [13.5, 13.5]],
-        6: [[6.5, 6], [13.5, 6], [6.5, 10], [13.5, 10], [6.5, 14], [13.5, 14]],
-      };
-
-      const ROLL_PROMPTS = [
-        'Opening the vault...',
-        'Throwing a dart...',
-        'Rewinding tape...',
-        'Digging up a day...',
-        'Spinning the archive...',
-        'Time warping...',
+      const MONTHS = [
+        'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN',
+        'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC',
       ];
+      const YEARS = ['2022', '2023', '2024', '2025', '2026'];
 
-      const headerLuckyBtn = document.getElementById('lucky-day-btn') as HTMLButtonElement | null;
-      const dieSvg = document.getElementById('lucky-die-svg');
-      const diePips = document.getElementById('lucky-die-pips');
-      const luckyLabel = document.getElementById('lucky-day-label-full');
+      const flapBtn = document.getElementById('lucky-day-btn') as HTMLButtonElement | null;
+      const flapYear = document.getElementById('flap-year');
+      const flapMonth = document.getElementById('flap-month');
+      const flapDay = document.getElementById('flap-day');
+      const flapSpinIcon = document.getElementById('flap-spin-icon');
 
-      let currentDieFace = 5;
-      let lastPromptIdx = -1;
-
-      function renderDieFace(face: number) {
-        if (!diePips) return;
-        const coords = DIE_FACES[face] || DIE_FACES[5];
-        diePips.textContent = '';
-        for (const [cx, cy] of coords) {
-          const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-          c.setAttribute('cx', String(cx));
-          c.setAttribute('cy', String(cy));
-          c.setAttribute('r', '1.25');
-          diePips.appendChild(c);
-        }
-        currentDieFace = face;
+      function tickTile(el: HTMLElement | null, value: string, lock = false) {
+        if (!el) return;
+        el.textContent = value;
+        el.classList.remove('flap-tick', 'flap-locked');
+        void el.offsetWidth;
+        el.classList.add(lock ? 'flap-locked' : 'flap-tick');
       }
 
-      async function rollDieAnimation<T>(fetchPromise: Promise<T>): Promise<T> {
-        const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-        let promptIdx = Math.floor(Math.random() * ROLL_PROMPTS.length);
-        if (promptIdx === lastPromptIdx) {
-          promptIdx = (promptIdx + 1) % ROLL_PROMPTS.length;
+      function parseTokenToFlap(token: string | null): { y: string; m: string; d: string } {
+        const defY = flapBtn?.dataset.defaultYear || '2026';
+        const defM = flapBtn?.dataset.defaultMonth || 'DEC';
+        const defD = flapBtn?.dataset.defaultDay || '20';
+        if (!token) return { y: defY, m: defM, d: defD };
+        const ymd = token.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        if (ymd) {
+          return {
+            y: ymd[1],
+            m: MONTHS[Math.max(0, Number(ymd[2]) - 1)] || defM,
+            d: ymd[3],
+          };
         }
-        lastPromptIdx = promptIdx;
+        const ym = token.match(/^(\d{4})-(\d{2})$/);
+        if (ym) {
+          return {
+            y: ym[1],
+            m: MONTHS[Math.max(0, Number(ym[2]) - 1)] || defM,
+            d: '--',
+          };
+        }
+        if (/^\d{4}$/.test(token)) {
+          return { y: token, m: '---', d: '--' };
+        }
+        return { y: defY, m: defM, d: defD };
+      }
 
-        if (luckyLabel) luckyLabel.textContent = ROLL_PROMPTS[promptIdx];
+      function setSplitFlapDate(token: string | null) {
+        const { y, m, d } = parseTokenToFlap(token);
+        tickTile(flapYear, y, true);
+        tickTile(flapMonth, m, true);
+        tickTile(flapDay, d, true);
+      }
+
+      async function spinSplitFlapTo(
+        targetPromise: Promise<{ token: string; label?: string } | null>,
+      ): Promise<{ token: string; label?: string } | null> {
+        const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        flapSpinIcon?.classList.add('animate-spin', 'text-accent');
 
         if (reducedMotion) {
-          const res = await fetchPromise;
-          if (luckyLabel) luckyLabel.textContent = 'Roll a Day';
-          return res;
+          const result = await targetPromise;
+          if (result?.token) setSplitFlapDate(result.token);
+          flapSpinIcon?.classList.remove('animate-spin', 'text-accent');
+          return result;
         }
 
-        dieSvg?.classList.add('die-rolling');
+        let lockYear = false;
+        let lockMonth = false;
+        let lockDay = false;
         const startedAt = performance.now();
-        const faceTimer = window.setInterval(() => {
-          const nextFace = 1 + Math.floor(Math.random() * 6);
-          renderDieFace(nextFace);
-        }, 85);
 
-        const result = await fetchPromise;
+        const intervalId = window.setInterval(() => {
+          if (!lockYear) {
+            tickTile(flapYear, YEARS[Math.floor(Math.random() * YEARS.length)]);
+          }
+          if (!lockMonth) {
+            tickTile(flapMonth, MONTHS[Math.floor(Math.random() * 12)]);
+          }
+          if (!lockDay) {
+            const randDay = String(1 + Math.floor(Math.random() * 28)).padStart(2, '0');
+            tickTile(flapDay, randDay);
+          }
+        }, 60);
+
+        const result = await targetPromise;
         const elapsed = performance.now() - startedAt;
-        const minRollMs = 460;
-        if (elapsed < minRollMs) {
-          await new Promise((r) => setTimeout(r, minRollMs - elapsed));
+        const minSpinMs = 300;
+        if (elapsed < minSpinMs) {
+          await new Promise((r) => setTimeout(r, minSpinMs - elapsed));
         }
 
-        window.clearInterval(faceTimer);
-        // Settle on a different face from before so the roll visibly lands
-        let finalFace = 1 + Math.floor(Math.random() * 6);
-        if (finalFace === currentDieFace) finalFace = (finalFace % 6) + 1;
-        renderDieFace(finalFace);
-        dieSvg?.classList.remove('die-rolling');
-        if (luckyLabel) luckyLabel.textContent = 'Roll a Day';
+        if (result?.token) {
+          const target = parseTokenToFlap(result.token);
+          lockYear = true;
+          tickTile(flapYear, target.y, true);
+          await new Promise((r) => setTimeout(r, 155));
 
+          lockMonth = true;
+          tickTile(flapMonth, target.m, true);
+          await new Promise((r) => setTimeout(r, 155));
+
+          lockDay = true;
+          tickTile(flapDay, target.d, true);
+          await new Promise((r) => setTimeout(r, 120));
+        } else {
+          setSplitFlapDate(null);
+        }
+
+        window.clearInterval(intervalId);
+        flapSpinIcon?.classList.remove('animate-spin', 'text-accent');
         return result;
       }
 
-      (window as unknown as Record<string, unknown>).__rollDieAnimation = rollDieAnimation;
+      const win = window as unknown as Record<string, unknown>;
+      win.__spinSplitFlapTo = spinSplitFlapTo;
+      win.__setSplitFlapDate = setSplitFlapDate;
+
+      // Sync initial split-flap readout if URL already has `?at=...`
+      const initialAt = new URLSearchParams(window.location.search).get('at');
+      if (initialAt) {
+        const init = parseTokenToFlap(initialAt);
+        if (flapYear) flapYear.textContent = init.y;
+        if (flapMonth) flapMonth.textContent = init.m;
+        if (flapDay) flapDay.textContent = init.d;
+      }
 
       // Fallback handler on non-stream pages (e.g. /blog/[slug], /admin)
-      headerLuckyBtn?.addEventListener('click', async () => {
+      flapBtn?.addEventListener('click', async () => {
         if (document.getElementById('feed-list')) return;
-        headerLuckyBtn.disabled = true;
-        const result = await rollDieAnimation(
+        flapBtn.disabled = true;
+        const result = await spinSplitFlapTo(
           fetch('/api/random-day')
             .then((r) => (r.ok ? r.json() : null))
-            .then((d: { ok?: boolean; token?: string } | null) =>
-              d?.ok && d?.token ? d.token : null,
+            .then((d: { ok?: boolean; token?: string; label?: string } | null) =>
+              d?.ok && d?.token ? { token: d.token, label: d.label } : null,
             )
             .catch(() => null),
         );
-        if (result) {
-          window.location.href = `/?at=${encodeURIComponent(result)}`;
+        if (result?.token) {
+          window.location.href = `/?at=${encodeURIComponent(result.token)}`;
           return;
         }
-        headerLuckyBtn.disabled = false;
+        flapBtn.disabled = false;
       });
     </script>
   </body>
