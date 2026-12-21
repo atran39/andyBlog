@@ -24,42 +24,6 @@ if (buckets.length > 1) {
   });
 }
 
-// Group populated buckets by year with full month names for the uncluttered mobile drawer
-const MONTH_NAMES = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
-
-const bucketsByYear: Array<{
-  year: number;
-  totalCount: number;
-  months: Array<TimelineBucket & { idx: number; monthFull: string }>;
-}> = [];
-const yearGroupMap = new Map<
-  number,
-  Array<TimelineBucket & { idx: number; monthFull: string }>
->();
-buckets.forEach((b, idx) => {
-  const monthFull = MONTH_NAMES[(b.month ?? 1) - 1] || b.label;
-  const list = yearGroupMap.get(b.year) ?? [];
-  list.push({ ...b, idx, monthFull });
-  yearGroupMap.set(b.year, list);
-});
-for (const [year, months] of yearGroupMap.entries()) {
-  const totalCount = months.reduce((sum, m) => sum + m.count, 0);
-  bucketsByYear.push({ year, totalCount, months });
-}
-
 // Compute initial current-position percentage & index
 let initialIdx = 0;
 let initialPct = 0;
@@ -73,8 +37,6 @@ if (activeAt && buckets.length > 1) {
   }
 }
 const initialBucket = buckets[initialIdx] ?? buckets[0];
-const initialLabel = initialBucket?.label ?? '';
-const initialYear = initialBucket?.year ?? bucketsByYear[0]?.year ?? 2026;
 ---
 
 {buckets.length > 1 && (
@@ -163,155 +125,68 @@ const initialYear = initialBucket?.year ?? bucketsByYear[0]?.year ?? 2026;
       </div>
     </aside>
 
-    <!-- Mobile & Tablet (< lg): Floating Date Pill (bottom-left, never overlaps cards) -->
-    <button
-      id="mobile-timeline-btn"
-      type="button"
-      aria-haspopup="dialog"
-      aria-controls="mobile-timeline-drawer"
-      aria-expanded="false"
-      class="lg:hidden fixed bottom-5 left-5 z-30 inline-flex items-center gap-2 rounded-full border border-hairline bg-surface/95 backdrop-blur-md px-3.5 py-2 font-mono text-xs font-medium text-ink shadow-md hover:border-accent hover:text-accent transition-colors cursor-pointer"
-    >
-      <span class="h-1.5 w-1.5 rounded-full bg-accent shrink-0" aria-hidden="true"></span>
-      <span id="mobile-timeline-label">{initialLabel}</span>
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 16 16"
-        fill="none"
-        class="h-3 w-3 text-muted"
-      >
-        <path
-          d="M4 6l4 4 4-4"
-          stroke="currentColor"
-          stroke-width="1.6"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        />
-      </svg>
-    </button>
-
-    <!-- Mobile & Tablet (< lg): Clean, Uncluttered Jump-to-Date Drawer (above Leaflet maps) -->
+    <!-- Mobile & Tablet (< lg): Photos-style Auto-Hiding Right-Edge Scrub Thumb -->
     <div
-      id="mobile-timeline-drawer"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="mobile-timeline-drawer-title"
-      class="lg:hidden fixed inset-0 z-[1200] hidden"
+      id="mobile-scrub-rail"
+      aria-hidden="true"
+      class="lg:hidden pointer-events-none fixed right-0 top-[14vh] bottom-[16vh] w-12 z-[900] select-none"
     >
-      <!-- Dimmed backdrop -->
+      <!-- Subtle guide track (fades in ONLY while actively scrubbing) -->
       <div
-        id="mobile-timeline-backdrop"
-        class="absolute inset-0 bg-ink/40 backdrop-blur-[2px] opacity-0 transition-opacity duration-200"
-      ></div>
-
-      <!-- Bottom sheet -->
-      <div
-        id="mobile-timeline-sheet"
-        class="absolute inset-x-0 bottom-0 max-h-[72vh] flex flex-col rounded-t-2xl border-t border-hairline bg-surface shadow-2xl translate-y-full transition-transform duration-200 ease-out"
+        id="mobile-scrub-spine"
+        class="pointer-events-none absolute right-2 top-0 bottom-0 w-px bg-hairline/90 opacity-0 transition-opacity duration-150"
       >
-        <!-- Drag handle visual cue -->
-        <div class="flex justify-center pt-2.5 pb-1">
-          <span class="h-1 w-10 rounded-full bg-hairline"></span>
-        </div>
+        {yearMarkers.map((ym) => (
+          <span
+            style={`top: ${ym.pct}%;`}
+            class="absolute right-2 -translate-y-1/2 font-mono text-[9px] font-medium text-muted bg-paper/90 px-1 rounded"
+          >
+            {ym.year}
+          </span>
+        ))}
+      </div>
 
-        <!-- Drawer header -->
-        <div class="flex items-center justify-between gap-2 px-5 pb-3 pt-1">
-          <div class="flex items-center gap-2">
-            <span class="h-2 w-2 rounded-full bg-accent"></span>
-            <h2
-              id="mobile-timeline-drawer-title"
-              class="font-display text-xs uppercase tracking-[0.12em] text-ink"
-            >
-              Jump to Date
-            </h2>
-          </div>
-          <div class="flex items-center gap-2">
-            <button
-              id="mobile-timeline-latest"
-              type="button"
-              class="rounded-full border border-hairline bg-paper px-3 py-1 font-mono text-[11px] font-medium text-accent hover:border-accent transition-colors cursor-pointer"
-            >
-              Latest
-            </button>
-            <button
-              id="mobile-timeline-close"
-              type="button"
-              aria-label="Close timeline drawer"
-              class="rounded-full border border-hairline bg-paper h-7 w-7 inline-flex items-center justify-center text-sm text-muted hover:text-ink transition-colors cursor-pointer"
-            >
-              ×
-            </button>
-          </div>
-        </div>
-
-        <!-- Clean single-row Year selector tabs -->
-        <div
-          role="tablist"
-          aria-label="Select year"
-          class="flex items-center gap-5 px-5 border-b border-hairline overflow-x-auto no-scrollbar"
+      <!-- Floating dark date callout to the left of the thumb (visible while dragging) -->
+      <div
+        id="mobile-scrub-callout"
+        style={`top: ${initialPct}%;`}
+        class="pointer-events-none absolute right-12 -translate-y-1/2 whitespace-nowrap rounded-lg bg-ink px-3 py-1.5 font-mono text-xs font-medium text-white shadow-lg border border-white/10 opacity-0 scale-95 transition-opacity duration-100 flex items-center gap-2"
+      >
+        <span class="h-1.5 w-1.5 rounded-full bg-accent shrink-0"></span>
+        <span id="mobile-scrub-label">{initialBucket?.label}</span>
+        <span
+          id="mobile-scrub-count"
+          class="text-[10px] text-white/65 border-l border-white/15 pl-2"
         >
-          {bucketsByYear.map((group) => (
-            <button
-              type="button"
-              role="tab"
-              data-drawer-year-tab={group.year}
-              aria-selected={group.year === initialYear ? 'true' : 'false'}
-              class:list={[
-                'relative py-2.5 font-display text-xs uppercase tracking-[0.1em] whitespace-nowrap transition-colors cursor-pointer border-b-2 -mb-px',
-                group.year === initialYear
-                  ? 'border-accent text-ink'
-                  : 'border-transparent text-muted hover:text-ink',
-              ]}
-            >
-              {group.year}
-            </button>
-          ))}
-        </div>
+          {initialBucket?.count}
+        </span>
+      </div>
 
-        <!-- Spacious vertical month list for the selected year -->
-        <div class="overflow-y-auto px-5 py-2 pb-6">
-          {bucketsByYear.map((group) => (
-            <div
-              data-drawer-year-panel={group.year}
-              class:list={[
-                'divide-y divide-hairline/70',
-                group.year !== initialYear && 'hidden',
-              ]}
-            >
-              {group.months.map((m) => (
-                <button
-                  type="button"
-                  data-drawer-jump-idx={m.idx}
-                  data-drawer-year={group.year}
-                  class:list={[
-                    'w-full flex items-center justify-between gap-3 py-3 px-2 -mx-2 rounded-lg text-left transition-colors cursor-pointer',
-                    m.idx === initialIdx
-                      ? 'bg-accent-soft text-accent'
-                      : 'text-ink hover:bg-paper',
-                  ]}
-                >
-                  <span class="flex items-center gap-2.5">
-                    <span
-                      data-active-dot
-                      class:list={[
-                        'h-1.5 w-1.5 rounded-full shrink-0',
-                        m.idx === initialIdx ? 'bg-accent' : 'bg-transparent',
-                      ]}
-                    ></span>
-                    <span class="font-heading text-sm font-semibold tracking-tight">
-                      {m.monthFull}
-                    </span>
-                  </span>
-                  <span class="flex items-center gap-2 font-mono text-[11px] text-muted">
-                    <span>
-                      {m.count} {m.count === 1 ? 'entry' : 'entries'}
-                    </span>
-                    <span aria-hidden="true" class="text-muted/60">→</span>
-                  </span>
-                </button>
-              ))}
-            </div>
-          ))}
+      <!-- Auto-hiding flush right-edge drag handle (invisible at rest, appears on scroll) -->
+      <div
+        id="mobile-scrub-thumb"
+        role="slider"
+        tabindex="-1"
+        aria-label="Drag to scrub timeline by date"
+        aria-valuemin={0}
+        aria-valuemax={buckets.length - 1}
+        aria-valuenow={initialIdx}
+        style={`top: ${initialPct}%;`}
+        class="pointer-events-none opacity-0 translate-x-2 absolute right-0 -translate-y-1/2 h-14 w-11 flex items-center justify-end touch-none transition-all duration-200"
+      >
+        <div
+          id="mobile-scrub-pill"
+          class="h-11 w-6 rounded-l-full border border-r-0 border-hairline bg-surface/95 backdrop-blur-md shadow-md flex flex-col items-center justify-center gap-0.5 text-muted transition-colors duration-150"
+        >
+          <svg aria-hidden="true" viewBox="0 0 12 18" fill="none" class="h-4 w-3">
+            <path
+              d="M3 6.5L6 3.5L9 6.5M3 11.5L6 14.5L9 11.5"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
         </div>
       </div>
     </div>
@@ -335,13 +210,13 @@ const initialYear = initialBucket?.year ?? bucketsByYear[0]?.year ?? 2026;
   const tooltipLabel = document.getElementById('scrubber-tooltip-label');
   const tooltipCount = document.getElementById('scrubber-tooltip-count');
 
-  const mobileBtn = document.getElementById('mobile-timeline-btn') as HTMLButtonElement | null;
-  const mobileLabel = document.getElementById('mobile-timeline-label');
-  const mobileDrawer = document.getElementById('mobile-timeline-drawer');
-  const mobileBackdrop = document.getElementById('mobile-timeline-backdrop');
-  const mobileSheet = document.getElementById('mobile-timeline-sheet');
-  const mobileCloseBtn = document.getElementById('mobile-timeline-close');
-  const mobileLatestBtn = document.getElementById('mobile-timeline-latest');
+  const mobileRail = document.getElementById('mobile-scrub-rail');
+  const mobileSpine = document.getElementById('mobile-scrub-spine');
+  const mobileThumb = document.getElementById('mobile-scrub-thumb');
+  const mobilePill = document.getElementById('mobile-scrub-pill');
+  const mobileCallout = document.getElementById('mobile-scrub-callout');
+  const mobileLabel = document.getElementById('mobile-scrub-label');
+  const mobileCount = document.getElementById('mobile-scrub-count');
 
   if (root) {
     let buckets: Bucket[] = [];
@@ -351,14 +226,16 @@ const initialYear = initialBucket?.year ?? bucketsByYear[0]?.year ?? 2026;
       buckets = [];
     }
 
-    let isDragging = false;
-    let isHovering = false;
+    let isDraggingDesktop = false;
+    let isHoveringDesktop = false;
     let hoverIdx = 0;
-    let activeIdx = 0;
 
-    function clampRatio(clientY: number): number {
-      if (!track) return 0;
-      const rect = track.getBoundingClientRect();
+    let isDraggingMobile = false;
+    let mobileHideTimer: number | null = null;
+
+    function clampRatioForEl(el: HTMLElement | null, clientY: number): number {
+      if (!el) return 0;
+      const rect = el.getBoundingClientRect();
       if (rect.height <= 0) return 0;
       return Math.min(1, Math.max(0, (clientY - rect.top) / rect.height));
     }
@@ -397,56 +274,16 @@ const initialYear = initialBucket?.year ?? bucketsByYear[0]?.year ?? 2026;
       tooltip.classList.toggle('scale-95', !show);
     }
 
-    function selectDrawerYear(year: number) {
-      if (!mobileDrawer) return;
-      mobileDrawer
-        .querySelectorAll<HTMLButtonElement>('[data-drawer-year-tab]')
-        .forEach((tab) => {
-          const isSelected = Number(tab.dataset.drawerYearTab) === year;
-          tab.setAttribute('aria-selected', isSelected ? 'true' : 'false');
-          tab.className = isSelected
-            ? 'relative py-2.5 font-display text-xs uppercase tracking-[0.1em] whitespace-nowrap transition-colors cursor-pointer border-b-2 -mb-px border-accent text-ink'
-            : 'relative py-2.5 font-display text-xs uppercase tracking-[0.1em] whitespace-nowrap transition-colors cursor-pointer border-b-2 -mb-px border-transparent text-muted hover:text-ink';
-        });
-
-      mobileDrawer
-        .querySelectorAll<HTMLElement>('[data-drawer-year-panel]')
-        .forEach((panel) => {
-          const isSelected = Number(panel.dataset.drawerYearPanel) === year;
-          panel.classList.toggle('hidden', !isSelected);
-        });
-    }
-
-    function updateDrawerActiveState(idx: number) {
-      if (!mobileDrawer) return;
-      mobileDrawer
-        .querySelectorAll<HTMLButtonElement>('[data-drawer-jump-idx]')
-        .forEach((btn) => {
-          const btnIdx = Number(btn.dataset.drawerJumpIdx);
-          const isCurrent = btnIdx === idx;
-          btn.className = isCurrent
-            ? 'w-full flex items-center justify-between gap-3 py-3 px-2 -mx-2 rounded-lg text-left transition-colors cursor-pointer bg-accent-soft text-accent'
-            : 'w-full flex items-center justify-between gap-3 py-3 px-2 -mx-2 rounded-lg text-left transition-colors cursor-pointer text-ink hover:bg-paper';
-          const dot = btn.querySelector<HTMLElement>('[data-active-dot]');
-          if (dot) {
-            dot.className = isCurrent
-              ? 'h-1.5 w-1.5 rounded-full shrink-0 bg-accent'
-              : 'h-1.5 w-1.5 rounded-full shrink-0 bg-transparent';
-          }
-        });
-    }
-
     function setCurrentPositionByIndex(idx: number) {
       if (buckets.length === 0) return;
-      activeIdx = idx;
       const pct = indexToPct(idx);
       if (currentDot) {
         currentDot.style.top = `${pct}%`;
       }
-      if (mobileLabel && buckets[idx]) {
-        mobileLabel.textContent = buckets[idx].label;
+      if (!isDraggingMobile && mobileThumb) {
+        mobileThumb.style.top = `${pct}%`;
+        mobileThumb.setAttribute('aria-valuenow', String(idx));
       }
-      updateDrawerActiveState(idx);
     }
 
     function dispatchJump(idx: number) {
@@ -468,40 +305,40 @@ const initialYear = initialBucket?.year ?? bucketsByYear[0]?.year ?? 2026;
     if (track) {
       track.addEventListener('pointerenter', (e) => {
         if (e.pointerType === 'mouse') {
-          isHovering = true;
-          setHoverPreview(ratioToIndex(clampRatio(e.clientY)), true);
+          isHoveringDesktop = true;
+          setHoverPreview(ratioToIndex(clampRatioForEl(track, e.clientY)), true);
         }
       });
 
       track.addEventListener('pointermove', (e) => {
-        if (isDragging || (isHovering && e.pointerType === 'mouse')) {
-          setHoverPreview(ratioToIndex(clampRatio(e.clientY)), true);
+        if (isDraggingDesktop || (isHoveringDesktop && e.pointerType === 'mouse')) {
+          setHoverPreview(ratioToIndex(clampRatioForEl(track, e.clientY)), true);
         }
       });
 
       track.addEventListener('pointerleave', () => {
-        if (!isDragging) {
-          isHovering = false;
+        if (!isDraggingDesktop) {
+          isHoveringDesktop = false;
           setHoverPreview(hoverIdx, false);
         }
       });
 
       track.addEventListener('pointerdown', (e) => {
-        isDragging = true;
+        isDraggingDesktop = true;
         track.setPointerCapture(e.pointerId);
-        setHoverPreview(ratioToIndex(clampRatio(e.clientY)), true);
+        setHoverPreview(ratioToIndex(clampRatioForEl(track, e.clientY)), true);
       });
 
       track.addEventListener('pointerup', (e) => {
-        if (!isDragging) return;
-        isDragging = false;
-        const idx = ratioToIndex(clampRatio(e.clientY));
+        if (!isDraggingDesktop) return;
+        isDraggingDesktop = false;
+        const idx = ratioToIndex(clampRatioForEl(track, e.clientY));
         setHoverPreview(idx, false);
         dispatchJump(idx);
       });
 
       track.addEventListener('pointercancel', () => {
-        isDragging = false;
+        isDraggingDesktop = false;
         setHoverPreview(hoverIdx, false);
       });
 
@@ -520,75 +357,105 @@ const initialYear = initialBucket?.year ?? bucketsByYear[0]?.year ?? 2026;
       });
     }
 
-    // --- Mobile Jump-to-Date drawer interactions ---
-    function openMobileDrawer() {
-      if (!mobileDrawer || !mobileBackdrop || !mobileSheet) return;
-      const activeYear = buckets[activeIdx]?.year ?? buckets[0]?.year;
-      if (activeYear) selectDrawerYear(activeYear);
-      updateDrawerActiveState(activeIdx);
-      mobileDrawer.classList.remove('hidden');
-      mobileBtn?.setAttribute('aria-expanded', 'true');
-      document.body.style.overflow = 'hidden';
-      requestAnimationFrame(() => {
-        mobileBackdrop.classList.remove('opacity-0');
-        mobileBackdrop.classList.add('opacity-100');
-        mobileSheet.classList.remove('translate-y-full');
-        mobileSheet.classList.add('translate-y-0');
-      });
+    // --- Mobile Photos-style auto-hiding edge thumb ---
+    function showMobileThumb() {
+      if (!mobileThumb) return;
+      mobileThumb.classList.remove('opacity-0', 'pointer-events-none', 'translate-x-2');
+      mobileThumb.classList.add('opacity-100', 'pointer-events-auto', 'translate-x-0');
+      scheduleMobileThumbHide();
     }
 
-    function closeMobileDrawer() {
-      if (!mobileDrawer || !mobileBackdrop || !mobileSheet) return;
-      mobileBackdrop.classList.remove('opacity-100');
-      mobileBackdrop.classList.add('opacity-0');
-      mobileSheet.classList.remove('translate-y-0');
-      mobileSheet.classList.add('translate-y-full');
-      mobileBtn?.setAttribute('aria-expanded', 'false');
-      document.body.style.overflow = '';
-      setTimeout(() => {
-        mobileDrawer.classList.add('hidden');
-      }, 200);
-    }
-
-    mobileBtn?.addEventListener('click', openMobileDrawer);
-    mobileCloseBtn?.addEventListener('click', closeMobileDrawer);
-    mobileBackdrop?.addEventListener('click', closeMobileDrawer);
-
-    mobileLatestBtn?.addEventListener('click', () => {
-      closeMobileDrawer();
-      dispatchJump(0);
-    });
-
-    mobileDrawer
-      ?.querySelectorAll<HTMLButtonElement>('[data-drawer-year-tab]')
-      .forEach((tab) => {
-        tab.addEventListener('click', () => {
-          const yr = Number(tab.dataset.drawerYearTab);
-          if (Number.isFinite(yr)) selectDrawerYear(yr);
-        });
-      });
-
-    mobileDrawer
-      ?.querySelectorAll<HTMLButtonElement>('[data-drawer-jump-idx]')
-      .forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const idx = Number(btn.dataset.drawerJumpIdx);
-          closeMobileDrawer();
-          if (Number.isFinite(idx)) {
-            dispatchJump(idx);
-          }
-        });
-      });
-
-    window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && mobileDrawer && !mobileDrawer.classList.contains('hidden')) {
-        closeMobileDrawer();
+    function scheduleMobileThumbHide() {
+      if (mobileHideTimer !== null) {
+        window.clearTimeout(mobileHideTimer);
       }
-    });
+      mobileHideTimer = window.setTimeout(() => {
+        if (isDraggingMobile || !mobileThumb) return;
+        mobileThumb.classList.remove('opacity-100', 'pointer-events-auto', 'translate-x-0');
+        mobileThumb.classList.add('opacity-0', 'pointer-events-none', 'translate-x-2');
+      }, 1500);
+    }
 
-    // Live scroll-spy: keeps desktop dot & mobile date pill synced to the topmost visible card
-    function syncFromScroll() {
+    function setMobileScrubVisual(ratio: number, active: boolean) {
+      if (!mobileThumb || !mobileCallout || !mobileLabel || !mobileCount || !mobileSpine || !mobilePill) {
+        return;
+      }
+      const idx = ratioToIndex(ratio);
+      const b = buckets[idx];
+      const pct = ratio * 100;
+
+      mobileThumb.style.top = `${pct}%`;
+      mobileCallout.style.top = `${pct}%`;
+      if (b) {
+        mobileLabel.textContent = idx === 0 ? `Latest · ${b.label}` : b.label;
+        mobileCount.textContent = `${b.count}`;
+      }
+
+      mobileCallout.classList.toggle('opacity-100', active);
+      mobileCallout.classList.toggle('scale-100', active);
+      mobileCallout.classList.toggle('opacity-0', !active);
+      mobileCallout.classList.toggle('scale-95', !active);
+
+      mobileSpine.classList.toggle('opacity-100', active);
+      mobileSpine.classList.toggle('opacity-0', !active);
+
+      mobilePill.classList.toggle('bg-accent', active);
+      mobilePill.classList.toggle('border-accent', active);
+      mobilePill.classList.toggle('text-white', active);
+      mobilePill.classList.toggle('w-7', active);
+      mobilePill.classList.toggle('bg-surface/95', !active);
+      mobilePill.classList.toggle('border-hairline', !active);
+      mobilePill.classList.toggle('text-muted', !active);
+      mobilePill.classList.toggle('w-6', !active);
+    }
+
+    if (mobileThumb && mobileRail) {
+      mobileThumb.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        isDraggingMobile = true;
+        if (mobileHideTimer !== null) window.clearTimeout(mobileHideTimer);
+        mobileThumb.setPointerCapture(e.pointerId);
+        // Disable smooth transition during drag for 1:1 finger tracking
+        mobileThumb.classList.remove('transition-all', 'duration-200');
+        const ratio = clampRatioForEl(mobileRail, e.clientY);
+        setMobileScrubVisual(ratio, true);
+      });
+
+      mobileThumb.addEventListener('pointermove', (e) => {
+        if (!isDraggingMobile) return;
+        e.preventDefault();
+        const ratio = clampRatioForEl(mobileRail, e.clientY);
+        setMobileScrubVisual(ratio, true);
+      });
+
+      const finishMobileScrub = (clientY: number, shouldJump: boolean) => {
+        if (!isDraggingMobile) return;
+        isDraggingMobile = false;
+        mobileThumb.classList.add('transition-all', 'duration-200');
+        const ratio = clampRatioForEl(mobileRail, clientY);
+        const idx = ratioToIndex(ratio);
+        setMobileScrubVisual(indexToPct(idx) / 100, false);
+        if (shouldJump) {
+          dispatchJump(idx);
+        }
+        scheduleMobileThumbHide();
+      };
+
+      mobileThumb.addEventListener('pointerup', (e) => {
+        finishMobileScrub(e.clientY, true);
+      });
+
+      mobileThumb.addEventListener('pointercancel', (e) => {
+        finishMobileScrub(e.clientY, false);
+      });
+    }
+
+    // Live scroll-spy: syncs desktop dot & wakes/updates mobile edge thumb while scrolling
+    function syncFromScroll(fromUserScroll = false) {
       if (buckets.length < 2) return;
+      if (fromUserScroll && window.innerWidth < 1024) {
+        showMobileThumb();
+      }
       const times = document.querySelectorAll<HTMLTimeElement>(
         '#feed-list article time[datetime]',
       );
@@ -618,8 +485,8 @@ const initialYear = initialBucket?.year ?? bucketsByYear[0]?.year ?? 2026;
       setCurrentPositionByIndex(idx);
     }
 
-    (window as unknown as Record<string, unknown>).__syncTimelineScrubber =
-      syncFromScroll;
+    (window as unknown as Record<string, unknown>).__syncTimelineScrubber = () =>
+      syncFromScroll(false);
 
     let scrollRaf = 0;
     window.addEventListener(
@@ -628,12 +495,12 @@ const initialYear = initialBucket?.year ?? bucketsByYear[0]?.year ?? 2026;
         if (scrollRaf) return;
         scrollRaf = requestAnimationFrame(() => {
           scrollRaf = 0;
-          syncFromScroll();
+          syncFromScroll(true);
         });
       },
       { passive: true },
     );
 
-    syncFromScroll();
+    syncFromScroll(false);
   }
 </script>
