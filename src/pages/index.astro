@@ -89,6 +89,37 @@ if (showChronologicalGroups) {
 }
 let prevRenderedYear: number | null = null;
 let prevRenderedDayKey: string | null = null;
+
+const MONTH_ABBR = [
+  'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN',
+  'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC',
+];
+const todayKey = getDayKey(new Date().toISOString());
+const [todayYear = '2026', todayMonthNum = '12', todayDay = '20'] =
+  todayKey.split('-');
+const todayMonth = MONTH_ABBR[Math.max(0, Number(todayMonthNum) - 1)] ?? 'DEC';
+
+let initialFlapYear = todayYear;
+let initialFlapMonth = todayMonth;
+let initialFlapDay = todayDay;
+if (jump.token) {
+  const ymd = jump.token.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const ym = jump.token.match(/^(\d{4})-(\d{2})$/);
+  if (ymd) {
+    initialFlapYear = ymd[1];
+    initialFlapMonth = MONTH_ABBR[Math.max(0, Number(ymd[2]) - 1)] ?? todayMonth;
+    initialFlapDay = ymd[3];
+  } else if (ym) {
+    initialFlapYear = ym[1];
+    initialFlapMonth = MONTH_ABBR[Math.max(0, Number(ym[2]) - 1)] ?? todayMonth;
+    initialFlapDay = '--';
+  } else if (/^\d{4}$/.test(jump.token)) {
+    initialFlapYear = jump.token;
+    initialFlapMonth = '---';
+    initialFlapDay = '--';
+  }
+}
+const isInitiallyPast = Boolean(jump.label || feed.hasNewer);
 ---
 
 <BaseLayout>
@@ -111,51 +142,90 @@ let prevRenderedDayKey: string | null = null;
     counts={feed.categoryCounts}
   />
 
-  <!-- Jump indicator & bi-directional "Load newer entries" bar (shown when jumped into past) -->
-  <div
-    id="jump-banner"
-    class:list={[
-      'mb-4 items-center justify-between gap-2 rounded-xl border border-hairline bg-surface px-3.5 py-2 text-xs',
-      jump.label || feed.hasNewer ? 'flex flex-wrap' : 'hidden',
-    ]}
-  >
-    <div class="flex items-center gap-2">
-      <span class="h-1.5 w-1.5 rounded-full bg-accent"></span>
-      <span id="jump-banner-label" class="font-mono font-medium text-ink">
-        {jump.label || 'Past timeline'}
-      </span>
-      <span class="text-muted">and earlier</span>
+  <!-- Unified Timeline Bar: status / past-jump controls on left + NACT Split-Flap Random Date on right -->
+  {activeSort === 'recent' && (
+    <div
+      id="timeline-bar"
+      class="mb-4 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-hairline bg-surface px-3.5 py-2 text-xs shadow-[0_1px_2px_rgba(0,0,0,0.02)]"
+    >
+      <!-- Left: Latest state OR jumped past-date controls -->
+      <div class="flex flex-wrap items-center gap-2.5 min-w-0">
+        <div
+          id="timeline-latest-hint"
+          class:list={[
+            'items-center gap-2 text-muted',
+            isInitiallyPast ? 'hidden' : 'flex',
+          ]}
+        >
+          <span class="h-1.5 w-1.5 rounded-full bg-accent/70"></span>
+          <span class="font-mono text-[11px]">Latest entries</span>
+        </div>
+
+        <div
+          id="jump-past-controls"
+          class:list={[
+            'items-center gap-2.5 flex-wrap',
+            isInitiallyPast ? 'flex' : 'hidden',
+          ]}
+        >
+          <div class="flex items-center gap-1.5">
+            <span class="h-1.5 w-1.5 rounded-full bg-accent"></span>
+            <span id="jump-banner-label" class="font-mono font-medium text-ink">
+              {jump.label || 'Past timeline'}
+            </span>
+            <span class="text-muted hidden sm:inline">and earlier</span>
+          </div>
+          <button
+            id="load-newer-btn"
+            type="button"
+            data-category={activeCategory}
+            data-newest-iso={feed.newestItemIso ?? ''}
+            class:list={[
+              'rounded-full border border-hairline bg-paper px-2.5 py-0.5 font-mono text-[11px] font-medium text-ink hover:border-accent hover:text-accent transition-colors cursor-pointer',
+              !feed.hasNewer && 'hidden',
+            ]}
+          >
+            ↑ Newer
+          </button>
+          <button
+            id="back-to-latest-btn"
+            type="button"
+            class="font-mono text-[11px] text-accent hover:text-accent-dark transition-colors cursor-pointer"
+          >
+            Latest ×
+          </button>
+        </div>
+      </div>
+
+      <!-- Right: Light NACT Split-Flap Random Day Spinner -->
+      <button
+        id="lucky-day-btn"
+        type="button"
+        data-default-year={todayYear}
+        data-default-month={todayMonth}
+        data-default-day={todayDay}
+        title="Spin to jump to a random day"
+        aria-label="Spin to jump to a random day"
+        class="group inline-flex items-center gap-1.5 rounded-lg border border-transparent px-1.5 py-0.5 -my-0.5 hover:border-hairline hover:bg-paper/70 transition-all cursor-pointer select-none ml-auto"
+      >
+        <span class="font-mono text-[10px] uppercase tracking-[0.08em] text-muted group-hover:text-accent transition-colors">
+          Random
+        </span>
+        <span class="inline-flex items-center gap-1 font-mono text-[11px] font-medium tracking-wider tabular-nums">
+          <span id="flap-year" class="flap-tile min-w-[2.85rem] px-1.5 py-0.5">{initialFlapYear}</span>
+          <span id="flap-month" class="flap-tile min-w-[2.3rem] px-1.5 py-0.5">{initialFlapMonth}</span>
+          <span id="flap-day" class="flap-tile min-w-[1.75rem] px-1.5 py-0.5">{initialFlapDay}</span>
+        </span>
+        <span
+          id="flap-spin-icon"
+          aria-hidden="true"
+          class="font-mono text-xs text-muted group-hover:text-accent transition-colors"
+        >
+          ↺
+        </span>
+      </button>
     </div>
-    <div class="flex items-center gap-3">
-      <button
-        id="load-newer-btn"
-        type="button"
-        data-category={activeCategory}
-        data-newest-iso={feed.newestItemIso ?? ''}
-        class:list={[
-          'rounded-full border border-hairline bg-paper px-3 py-1 font-mono text-[11px] font-medium text-ink hover:border-accent hover:text-accent transition-colors cursor-pointer',
-          !feed.hasNewer && 'hidden',
-        ]}
-      >
-        ↑ Load newer entries
-      </button>
-      <button
-        id="banner-lucky-btn"
-        type="button"
-        title="Spin to another random day"
-        class="rounded-full border border-hairline bg-paper px-2.5 py-1 font-mono text-[11px] font-medium text-ink hover:border-accent hover:text-accent transition-colors cursor-pointer"
-      >
-        ↺ Random day
-      </button>
-      <button
-        id="back-to-latest-btn"
-        type="button"
-        class="font-mono text-[11px] text-accent hover:text-accent-dark transition-colors cursor-pointer"
-      >
-        Back to latest ×
-      </button>
-    </div>
-  </div>
+  )}
 
   <div
     id="feed-list"
@@ -296,10 +366,139 @@ let prevRenderedDayKey: string | null = null;
   const feedList = document.getElementById('feed-list');
   const loadMoreWrap = document.getElementById('load-more-wrap');
   const loadMoreBtn = document.getElementById('load-more-btn') as HTMLAnchorElement | null;
-  const jumpBanner = document.getElementById('jump-banner');
+  const timelineBar = document.getElementById('timeline-bar');
+  const timelineLatestHint = document.getElementById('timeline-latest-hint');
+  const jumpPastControls = document.getElementById('jump-past-controls');
   const jumpBannerLabel = document.getElementById('jump-banner-label');
   const loadNewerBtn = document.getElementById('load-newer-btn') as HTMLButtonElement | null;
   const backToLatestBtn = document.getElementById('back-to-latest-btn') as HTMLButtonElement | null;
+  const luckyBtn = document.getElementById('lucky-day-btn') as HTMLButtonElement | null;
+  const flapYear = document.getElementById('flap-year');
+  const flapMonth = document.getElementById('flap-month');
+  const flapDay = document.getElementById('flap-day');
+  const flapSpinIcon = document.getElementById('flap-spin-icon');
+
+  const FLAP_MONTHS = [
+    'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN',
+    'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC',
+  ];
+  const FLAP_YEARS = ['2022', '2023', '2024', '2025', '2026'];
+
+  function tickTile(el: HTMLElement | null, value: string, lock = false) {
+    if (!el) return;
+    el.textContent = value;
+    el.classList.remove('flap-tick', 'flap-locked');
+    void el.offsetWidth;
+    el.classList.add(lock ? 'flap-locked' : 'flap-tick');
+  }
+
+  function parseTokenToFlap(token: string | null): { y: string; m: string; d: string } {
+    const defY = luckyBtn?.dataset.defaultYear || '2026';
+    const defM = luckyBtn?.dataset.defaultMonth || 'DEC';
+    const defD = luckyBtn?.dataset.defaultDay || '20';
+    if (!token) return { y: defY, m: defM, d: defD };
+    const ymd = token.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (ymd) {
+      return {
+        y: ymd[1],
+        m: FLAP_MONTHS[Math.max(0, Number(ymd[2]) - 1)] || defM,
+        d: ymd[3],
+      };
+    }
+    const ym = token.match(/^(\d{4})-(\d{2})$/);
+    if (ym) {
+      return {
+        y: ym[1],
+        m: FLAP_MONTHS[Math.max(0, Number(ym[2]) - 1)] || defM,
+        d: '--',
+      };
+    }
+    if (/^\d{4}$/.test(token)) {
+      return { y: token, m: '---', d: '--' };
+    }
+    return { y: defY, m: defM, d: defD };
+  }
+
+  function setSplitFlapDate(token: string | null) {
+    const { y, m, d } = parseTokenToFlap(token);
+    tickTile(flapYear, y, true);
+    tickTile(flapMonth, m, true);
+    tickTile(flapDay, d, true);
+  }
+
+  async function spinSplitFlapTo(
+    targetPromise: Promise<{ token: string; label?: string } | null>,
+  ): Promise<{ token: string; label?: string } | null> {
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    flapSpinIcon?.classList.add('animate-spin', 'text-accent');
+
+    if (reducedMotion) {
+      const result = await targetPromise;
+      if (result?.token) setSplitFlapDate(result.token);
+      flapSpinIcon?.classList.remove('animate-spin', 'text-accent');
+      return result;
+    }
+
+    let lockYear = false;
+    let lockMonth = false;
+    let lockDay = false;
+    const startedAt = performance.now();
+
+    const intervalId = window.setInterval(() => {
+      if (!lockYear) {
+        tickTile(flapYear, FLAP_YEARS[Math.floor(Math.random() * FLAP_YEARS.length)]);
+      }
+      if (!lockMonth) {
+        tickTile(flapMonth, FLAP_MONTHS[Math.floor(Math.random() * 12)]);
+      }
+      if (!lockDay) {
+        const randDay = String(1 + Math.floor(Math.random() * 28)).padStart(2, '0');
+        tickTile(flapDay, randDay);
+      }
+    }, 60);
+
+    const result = await targetPromise;
+    const elapsed = performance.now() - startedAt;
+    if (elapsed < 300) {
+      await new Promise((r) => setTimeout(r, 300 - elapsed));
+    }
+
+    if (result?.token) {
+      const target = parseTokenToFlap(result.token);
+      lockYear = true;
+      tickTile(flapYear, target.y, true);
+      await new Promise((r) => setTimeout(r, 155));
+
+      lockMonth = true;
+      tickTile(flapMonth, target.m, true);
+      await new Promise((r) => setTimeout(r, 155));
+
+      lockDay = true;
+      tickTile(flapDay, target.d, true);
+      await new Promise((r) => setTimeout(r, 120));
+    } else {
+      setSplitFlapDate(null);
+    }
+
+    window.clearInterval(intervalId);
+    flapSpinIcon?.classList.remove('animate-spin', 'text-accent');
+    return result;
+  }
+
+  function setTimelinePastMode(inPast: boolean, label?: string) {
+    if (inPast) {
+      if (jumpBannerLabel && label) jumpBannerLabel.textContent = label;
+      timelineLatestHint?.classList.add('hidden');
+      timelineLatestHint?.classList.remove('flex');
+      jumpPastControls?.classList.remove('hidden');
+      jumpPastControls?.classList.add('flex');
+    } else {
+      jumpPastControls?.classList.add('hidden');
+      jumpPastControls?.classList.remove('flex');
+      timelineLatestHint?.classList.remove('hidden');
+      timelineLatestHint?.classList.add('flex');
+    }
+  }
 
   function ensureDayAndYearDividers() {
     if (!feedList || feedList.dataset.sort !== 'recent') return;
@@ -449,16 +648,7 @@ let prevRenderedDayKey: string | null = null;
         loadNewerBtn.dataset.newestIso = newestIso;
         loadNewerBtn.classList.toggle('hidden', !hasNewer);
       }
-      if (jumpBanner && jumpBannerLabel) {
-        if (token) {
-          jumpBannerLabel.textContent = serverLabel || token;
-          jumpBanner.classList.remove('hidden');
-          jumpBanner.classList.add('flex', 'flex-wrap');
-        } else {
-          jumpBanner.classList.add('hidden');
-          jumpBanner.classList.remove('flex', 'flex-wrap');
-        }
-      }
+      setTimelinePastMode(Boolean(token), serverLabel || token || undefined);
 
       // Keep browser URL cleanly synced without reloading
       const urlParams = new URLSearchParams();
@@ -473,20 +663,19 @@ let prevRenderedDayKey: string | null = null;
       // Prevent programmatic jump smooth-scroll from triggering upward infinite load
       suppressUpwardUntil = Date.now() + 900;
 
-      // Scroll smoothly to top of page (when returning to latest) or feed stream
+      // Scroll smoothly to top of page (when returning to latest) or timeline bar
       if (!token) {
         window.scrollTo({ top: 0, behavior: 'smooth' });
       } else {
-        const topTarget = (jumpBanner && !jumpBanner.classList.contains('hidden') ? jumpBanner : feedList)
-          .getBoundingClientRect().top + window.scrollY - 84;
+        const anchor = timelineBar ?? feedList;
+        const topTarget = anchor.getBoundingClientRect().top + window.scrollY - 84;
         window.scrollTo({ top: Math.max(0, topTarget), behavior: 'smooth' });
       }
 
       updateTopBtn();
       rehydrateFeedWidgets();
-      const setFlap = (window as unknown as Record<string, unknown>).__setSplitFlapDate;
-      if (typeof setFlap === 'function' && !isRollingLucky) {
-        (setFlap as (t: string | null) => void)(token);
+      if (!isRollingLucky) {
+        setSplitFlapDate(token);
       }
     } finally {
       feedList.classList.remove('opacity-45');
@@ -503,20 +692,11 @@ let prevRenderedDayKey: string | null = null;
   });
 
   // Light NACT Split-Flap Random Date Picker — flips Year -> Month -> Day and jumps in place
-  const luckyButtons = [
-    document.getElementById('lucky-day-btn') as HTMLButtonElement | null,
-    document.getElementById('banner-lucky-btn') as HTMLButtonElement | null,
-  ].filter((el): el is HTMLButtonElement => Boolean(el));
-
   let isRollingLucky = false;
   async function jumpToRandomDay() {
     if (!feedList || isRollingLucky) return;
     isRollingLucky = true;
-    const bannerBtn = document.getElementById('banner-lucky-btn');
-    luckyButtons.forEach((b) => {
-      b.disabled = true;
-    });
-    if (bannerBtn) bannerBtn.textContent = '↺ Spinning...';
+    if (luckyBtn) luckyBtn.disabled = true;
 
     try {
       const category = feedList.dataset.category || 'all';
@@ -537,38 +717,18 @@ let prevRenderedDayKey: string | null = null;
         )
         .catch(() => null);
 
-      const spinner = (window as unknown as Record<string, unknown>)
-        .__spinSplitFlapTo as
-        | ((p: typeof fetchPromise) => Promise<{ token: string; label?: string } | null>)
-        | undefined;
-
-      const data = spinner ? await spinner(fetchPromise) : await fetchPromise;
+      const data = await spinSplitFlapTo(fetchPromise);
 
       if (data?.token) {
-        if (feedList.dataset.sort === 'top') {
-          const navParams = new URLSearchParams();
-          if (category !== 'all') {
-            navParams.set('category', category === 'writing' ? 'posts' : category);
-          }
-          if (liked === '1') navParams.set('liked', '1');
-          navParams.set('at', data.token);
-          window.location.href = `/?${navParams.toString()}`;
-          return;
-        }
         await jumpToDate(data.token, data.label ?? data.token);
       }
     } finally {
       isRollingLucky = false;
-      luckyButtons.forEach((b) => {
-        b.disabled = false;
-      });
-      if (bannerBtn) bannerBtn.textContent = '↺ Random day';
+      if (luckyBtn) luckyBtn.disabled = false;
     }
   }
 
-  luckyButtons.forEach((btn) => {
-    btn.addEventListener('click', jumpToRandomDay);
-  });
+  luckyBtn?.addEventListener('click', jumpToRandomDay);
 
   // Bi-directional: "↑ Load newer entries" (prepends above while preserving scroll position!)
   let lastUpwardLoadAt = 0;
@@ -634,8 +794,7 @@ let prevRenderedDayKey: string | null = null;
 
       if (!hasNewer) {
         loadNewerBtn.classList.add('hidden');
-        jumpBanner?.classList.add('hidden');
-        jumpBanner?.classList.remove('flex', 'flex-wrap');
+        setTimelinePastMode(false);
         if (loadMoreBtn) loadMoreBtn.dataset.at = '';
         const urlParams = new URLSearchParams();
         if (category !== 'all') {
@@ -645,10 +804,7 @@ let prevRenderedDayKey: string | null = null;
         const nextUrl = urlParams.toString() ? `/?${urlParams.toString()}` : '/';
         window.history.replaceState({}, '', nextUrl);
         updateTopBtn();
-        const setFlap = (window as unknown as Record<string, unknown>).__setSplitFlapDate;
-        if (typeof setFlap === 'function') {
-          (setFlap as (t: string | null) => void)(null);
-        }
+        setSplitFlapDate(null);
       } else {
         loadNewerBtn.textContent = prevText;
       }
@@ -791,7 +947,7 @@ let prevRenderedDayKey: string | null = null;
   function isInPastView(): boolean {
     return Boolean(
       loadMoreBtn?.dataset.at ||
-        (jumpBanner && !jumpBanner.classList.contains('hidden')),
+        (jumpPastControls && !jumpPastControls.classList.contains('hidden')),
     );
   }
 
