@@ -7,6 +7,7 @@ import {
 } from '../../lib/format';
 import type { UnifiedFeedItem } from '../../lib/types';
 import { describeWmoCode } from '../../lib/weather';
+import { resolveWorkoutTheme } from '../../lib/workout-theme';
 import WorkoutMap from '../WorkoutMap.astro';
 
 interface Props {
@@ -16,11 +17,11 @@ interface Props {
 const { item } = Astro.props;
 const m = item.metadata;
 
+const theme = resolveWorkoutTheme(item);
 const distance = formatDistanceMiles(m.distanceMeters);
 const duration = formatDuration(m.movingTimeSecs);
 const rawSport = m.sportType ?? 'Workout';
 const sportLabel = rawSport.replace(/([a-z])([A-Z])/g, '$1 $2');
-const isSnow = /(ski|snow|board)/i.test(rawSport);
 const isRun = rawSport.toLowerCase().includes('run');
 const pace = isRun
   ? formatPacePerMile(m.distanceMeters, m.movingTimeSecs)
@@ -40,12 +41,10 @@ const weatherIcon = weather ? describeWmoCode(weather.weatherCode).icon : '';
         <span
           class:list={[
             'inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider',
-            isSnow
-              ? 'bg-sky-100/80 border-sky-200/90 text-sky-800'
-              : 'bg-accent-soft border-accent/25 text-accent',
+            theme.badgeClass,
           ]}
         >
-          {isSnow && <span aria-hidden="true">❄</span>}
+          {theme.key === 'snow' && <span aria-hidden="true">❄</span>}
           <span>{sportLabel}</span>
         </span>
         {m.trainingLoad && (
@@ -57,9 +56,7 @@ const weatherIcon = weather ? describeWmoCode(weather.weatherCode).icon : '';
           <span
             class:list={[
               'inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-[11px] text-muted',
-              isSnow
-                ? 'border-sky-200/80 bg-white/90'
-                : 'border-hairline bg-paper',
+              theme.weatherPillClass,
             ]}
             title={[
               weather.condition,
@@ -100,14 +97,12 @@ const weatherIcon = weather ? describeWmoCode(weather.weatherCode).icon : '';
   <dl
     class:list={[
       'grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-lg border px-3 py-2.5',
-      isSnow
-        ? 'bg-sky-50/75 border-sky-200/75'
-        : 'bg-stone-50/90 border-hairline/80',
+      theme.kpiWrapClass,
     ]}
   >
     {distance && (
       <div>
-        <dt class:list={['text-[10px] uppercase tracking-wider', isSnow ? 'text-sky-800/70' : 'text-muted']}>
+        <dt class:list={['text-[10px] uppercase tracking-wider', theme.kpiLabelClass]}>
           Distance
         </dt>
         <dd class="font-mono text-sm font-medium text-ink">{distance}</dd>
@@ -115,13 +110,15 @@ const weatherIcon = weather ? describeWmoCode(weather.weatherCode).icon : '';
     )}
     {pace && (
       <div>
-        <dt class="text-[10px] uppercase tracking-wider text-muted">Avg Pace</dt>
+        <dt class:list={['text-[10px] uppercase tracking-wider', theme.kpiLabelClass]}>
+          Avg Pace
+        </dt>
         <dd class="font-mono text-sm font-medium text-ink">{pace}</dd>
       </div>
     )}
     {duration && (
       <div>
-        <dt class:list={['text-[10px] uppercase tracking-wider', isSnow ? 'text-sky-800/70' : 'text-muted']}>
+        <dt class:list={['text-[10px] uppercase tracking-wider', theme.kpiLabelClass]}>
           Time
         </dt>
         <dd class="font-mono text-sm font-medium text-ink">{duration}</dd>
@@ -129,15 +126,15 @@ const weatherIcon = weather ? describeWmoCode(weather.weatherCode).icon : '';
     )}
     {elevation && (
       <div>
-        <dt class:list={['text-[10px] uppercase tracking-wider', isSnow ? 'text-sky-800/70' : 'text-muted']}>
-          {isSnow ? 'Vertical' : 'Elev Gain'}
+        <dt class:list={['text-[10px] uppercase tracking-wider', theme.kpiLabelClass]}>
+          {theme.isSnowSport ? 'Vertical' : 'Elev Gain'}
         </dt>
         <dd class="font-mono text-sm font-medium text-ink">{elevation}</dd>
       </div>
     )}
     {!pace && m.averageHr && (
       <div>
-        <dt class:list={['text-[10px] uppercase tracking-wider', isSnow ? 'text-sky-800/70' : 'text-muted']}>
+        <dt class:list={['text-[10px] uppercase tracking-wider', theme.kpiLabelClass]}>
           Avg HR
         </dt>
         <dd class="font-mono text-sm font-medium text-ink">{m.averageHr} bpm</dd>
@@ -159,7 +156,7 @@ const weatherIcon = weather ? describeWmoCode(weather.weatherCode).icon : '';
           polyline={polyline}
           title={item.title}
           compact={photos.length > 0}
-          theme={isSnow ? 'snow' : 'default'}
+          theme={theme.key}
         />
       )}
 

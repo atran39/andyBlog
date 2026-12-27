@@ -1,15 +1,16 @@
 ---
 import { pointsToSvgPath } from '../lib/geo';
+import { getWorkoutThemeByKey, type WorkoutThemeKey } from '../lib/workout-theme';
 
 interface Props {
   polyline: [number, number][];
   title: string;
   compact?: boolean;
-  theme?: 'default' | 'snow';
+  theme?: WorkoutThemeKey;
 }
 
 const { polyline, title, compact = false, theme = 'default' } = Astro.props;
-const isSnow = theme === 'snow';
+const style = getWorkoutThemeByKey(theme);
 const svgRoute = pointsToSvgPath(polyline, 320, 148, 16);
 const serialized = JSON.stringify(polyline);
 ---
@@ -17,19 +18,22 @@ const serialized = JSON.stringify(polyline);
 <div
   class:list={[
     'workout-map-shell relative isolate z-0 overflow-hidden rounded-xl border bg-zinc-900 select-none',
-    isSnow ? 'border-sky-200/85' : 'border-hairline',
+    style.mapBorderClass,
     compact ? 'h-52 sm:h-56' : 'h-60 sm:h-72',
   ]}
   data-polyline={serialized}
   data-title={title}
-  data-theme={theme}
+  data-sat-casing={style.satCasingColor}
+  data-sat-casing-opacity={String(style.satCasingOpacity)}
+  data-sat-route={style.satRouteColor}
+  data-topo-route={style.topoRouteColor}
 >
   <!-- Instant zero-CLS SVG fallback replaced smoothly once Leaflet tiles mount -->
   {svgRoute && (
     <div
       class:list={[
         'workout-map-fallback absolute inset-0 flex items-center justify-center',
-        isSnow ? 'snow-route-grid-bg' : 'route-grid-bg',
+        style.mapFallbackBgClass,
       ]}
     >
       <svg
@@ -41,7 +45,7 @@ const serialized = JSON.stringify(polyline);
         <path
           d={svgRoute.d}
           fill="none"
-          stroke={isSnow ? '#0284c7' : '#d3381c'}
+          stroke={style.svgRouteStroke}
           stroke-width="2.75"
           stroke-linecap="round"
           stroke-linejoin="round"
@@ -94,12 +98,10 @@ const serialized = JSON.stringify(polyline);
   <span
     class:list={[
       'pointer-events-none absolute bottom-2 left-2.5 z-[400] font-mono text-[10px] text-white/90 backdrop-blur-xs px-2 py-0.5 rounded-md border',
-      isSnow
-        ? 'bg-sky-950/70 border-sky-300/25'
-        : 'bg-zinc-950/65 border-white/10',
+      style.mapChipClass,
     ]}
   >
-    {isSnow ? '❄ Alpine GPS · privacy-trimmed' : 'Garmin GPS · privacy-trimmed'}
+    {style.mapChipLabel}
   </span>
 </div>
 
@@ -154,19 +156,22 @@ const serialized = JSON.stringify(polyline);
 
     satelliteLayer.addTo(map);
 
-    const isSnow = shell.dataset.theme === 'snow';
+    const satCasingColor = shell.dataset.satCasing || '#1b1917';
+    const satCasingOpacity = Number(shell.dataset.satCasingOpacity || '0.72');
+    const satRouteColor = shell.dataset.satRoute || '#ef4d2f';
+    const topoRouteColor = shell.dataset.topoRoute || '#d3381c';
 
-    // High-contrast route casing + vibrant GPS track (glacier ice-blue for snow, NACT scarlet otherwise)
+    // High-contrast route casing + weather-matched GPS track
     const casing = L.polyline(points, {
-      color: isSnow ? '#0c4a6e' : '#1b1917',
+      color: satCasingColor,
       weight: 6,
-      opacity: isSnow ? 0.8 : 0.72,
+      opacity: satCasingOpacity,
       lineCap: 'round',
       lineJoin: 'round',
     }).addTo(map);
 
     const route = L.polyline(points, {
-      color: isSnow ? '#38bdf8' : '#ef4d2f',
+      color: satRouteColor,
       weight: 3.4,
       opacity: 0.98,
       lineCap: 'round',
@@ -211,15 +216,15 @@ const serialized = JSON.stringify(polyline);
           if (map.hasLayer(streetsLayer)) map.removeLayer(streetsLayer);
           if (!map.hasLayer(satelliteLayer)) satelliteLayer.addTo(map);
           casing.setStyle({
-            color: isSnow ? '#0c4a6e' : '#1b1917',
-            opacity: isSnow ? 0.8 : 0.72,
+            color: satCasingColor,
+            opacity: satCasingOpacity,
           });
-          route.setStyle({ color: isSnow ? '#38bdf8' : '#ef4d2f' });
+          route.setStyle({ color: satRouteColor });
         } else {
           if (map.hasLayer(satelliteLayer)) map.removeLayer(satelliteLayer);
           if (!map.hasLayer(streetsLayer)) streetsLayer.addTo(map);
           casing.setStyle({ color: '#ffffff', opacity: 0.92 });
-          route.setStyle({ color: isSnow ? '#0284c7' : '#d3381c' });
+          route.setStyle({ color: topoRouteColor });
         }
 
         buttons.forEach((b) => {
