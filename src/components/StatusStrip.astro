@@ -77,7 +77,8 @@ const sleepLabel = formatSleep(latestMetric?.sleep_secs);
         }
       }
 
-      const href = data.appleMusicUrl || data.url || '#';
+      const rawHref = data.appleMusicUrl || data.url || '#';
+      const href = /^https?:\/\//i.test(rawHref) ? rawHref : '#';
       textEl.textContent = '';
 
       const prefix = document.createElement('span');

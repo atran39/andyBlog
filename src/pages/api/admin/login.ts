@@ -26,9 +26,17 @@ export const POST: APIRoute = async ({ request, cookies, url }) => {
   }
 
   if (!secret || !safeEqual(secret, expected)) {
+    // Small constant delay on failed attempts to slow brute-force guessing
+    await new Promise((resolve) => setTimeout(resolve, 400));
     return new Response(
       JSON.stringify({ ok: false, error: 'Invalid admin password.' }),
-      { status: 401, headers: { 'Content-Type': 'application/json' } },
+      {
+        status: 401,
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'no-store',
+        },
+      },
     );
   }
 
@@ -38,7 +46,7 @@ export const POST: APIRoute = async ({ request, cookies, url }) => {
 
   cookies.set(ADMIN_COOKIE_NAME, computeAdminCookieToken(expected), {
     httpOnly: true,
-    sameSite: 'lax',
+    sameSite: 'strict',
     secure: isHttps,
     path: '/',
     maxAge: 60 * 60 * 24 * 30, // 30 days
@@ -46,7 +54,10 @@ export const POST: APIRoute = async ({ request, cookies, url }) => {
 
   return new Response(JSON.stringify({ ok: true }), {
     status: 200,
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-store',
+    },
   });
 };
 

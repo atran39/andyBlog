@@ -2,38 +2,33 @@ import type { APIRoute } from 'astro';
 import { randomBytes } from 'node:crypto';
 import { isAdminAuthorized } from '../../../lib/admin-auth';
 import { buildBeliExternalId, parseBeliText } from '../../../lib/beli-parser';
+import {
+  detectImageFromBytes,
+  sanitizeHttpUrl,
+} from '../../../lib/security';
 import { getSupabaseAdminClient } from '../../../lib/supabase';
 import type { FeedItemMetadata, StravaPhoto } from '../../../lib/types';
-
-const ALLOWED_TYPES = new Map<string, string>([
-  ['image/jpeg', 'jpg'],
-  ['image/png', 'png'],
-  ['image/webp', 'webp'],
-  ['image/gif', 'gif'],
-  ['image/avif', 'avif'],
-]);
 
 const MAX_BYTES = 10 * 1024 * 1024;
 
 async function uploadFoodImage(
   supabase: NonNullable<ReturnType<typeof getSupabaseAdminClient>>,
   bytes: Uint8Array,
-  mimeType: string,
   caption?: string | null,
 ): Promise<StravaPhoto> {
-  const ext = ALLOWED_TYPES.get(mimeType);
-  if (!ext) {
-    throw new Error(`Unsupported photo format: ${mimeType || 'unknown'}`);
-  }
   if (bytes.byteLength > MAX_BYTES) {
     throw new Error('Photo exceeds 10 MB limit.');
   }
+  const detected = detectImageFromBytes(bytes);
+  if (!detected) {
+    throw new Error('Unsupported photo format. Use JPG, PNG, WebP, GIF, or AVIF.');
+  }
 
   const photoId = randomBytes(6).toString('hex');
-  const path = `food/${Date.now()}-${photoId}.${ext}`;
+  const path = `food/${Date.now()}-${photoId}.${detected.ext}`;
   const { error } = await supabase.storage
     .from('feed-media')
-    .upload(path, bytes, { contentType: mimeType, upsert: false });
+    .upload(path, bytes, { contentType: detected.mime, upsert: false });
 
   if (error) {
     throw new Error(`Photo upload failed: ${error.message}`);
@@ -77,7 +72,6 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   let visitedDateRaw = '';
   let rawOcrText = '';
   let photoBase64 = '';
-  let photoMimeType = 'image/jpeg';
   let photoFiles: File[] = [];
 
   const contentType = request.headers.get('content-type') ?? '';
@@ -95,7 +89,6 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     visitedDateRaw = String(body.visitedDate ?? body.occurredAt ?? '').trim();
     rawOcrText = String(body.rawOcrText ?? '').trim();
     photoBase64 = String(body.photoBase64 ?? '').trim();
-    if (body.photoMimeType) photoMimeType = String(body.photoMimeType).trim();
   } else {
     const form = await request.formData();
     name = String(form.get('name') ?? '').trim();
@@ -149,17 +142,14 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   try {
     for (const file of photoFiles) {
       const bytes = new Uint8Array(await file.arrayBuffer());
-      uploadedPhotos.push(await uploadFoodImage(supabase, bytes, file.type));
+      uploadedPhotos.push(await uploadFoodImage(supabase, bytes));
     }
 
     if (photoBase64) {
-      const cleaned = photoBase64.replace(/^data:([^;]+);base64,/, (_, mime) => {
-        if (mime) photoMimeType = mime;
-        return '';
-      });
+      const cleaned = photoBase64.replace(/^data:[^;]+;base64,/, '');
       const bytes = new Uint8Array(Buffer.from(cleaned, 'base64'));
       if (bytes.byteLength > 0) {
-        uploadedPhotos.push(await uploadFoodImage(supabase, bytes, photoMimeType));
+        uploadedPhotos.push(await uploadFoodImage(supabase, bytes));
       }
     }
   } catch (err) {
@@ -214,7 +204,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
         subtitle: subtitleParts.join(' · ') || null,
         rating,
         occurred_at: occurredAt,
-        url: url || null,
+        url: sanitizeHttpUrl(url),
         image_url: mergedPhotos[0]?.url ?? existing?.image_url ?? null,
         notes: notes || null,
         metadata,

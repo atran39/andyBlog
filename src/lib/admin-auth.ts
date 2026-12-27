@@ -22,6 +22,42 @@ export function computeAdminCookieToken(secret: string): string {
   return createHmac('sha256', secret).update('andyblog-admin-v1').digest('hex');
 }
 
+/**
+ * Verifies that cookie-authenticated state-changing requests originate from the same host
+ * (works across localhost, Vercel preview aliases, and custom domains).
+ */
+function isSameOriginMutation(request: Request): boolean {
+  const method = request.method.toUpperCase();
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') {
+    return true;
+  }
+
+  // Modern browsers send Sec-Fetch-Site on every fetch & form submission
+  const fetchSite = request.headers.get('sec-fetch-site')?.toLowerCase();
+  if (fetchSite) {
+    return fetchSite === 'same-origin' || fetchSite === 'none';
+  }
+
+  // Fallback for clients without Sec-Fetch-Site: compare Origin host against Host / X-Forwarded-Host
+  const origin = request.headers.get('origin');
+  if (!origin) return false;
+  try {
+    const originHost = new URL(origin).host.toLowerCase();
+    const expectedHosts = new Set(
+      [
+        request.headers.get('x-forwarded-host'),
+        request.headers.get('host'),
+        new URL(request.url).host,
+      ]
+        .filter((h): h is string => Boolean(h))
+        .map((h) => h.split(',')[0].trim().toLowerCase()),
+    );
+    return expectedHosts.has(originHost);
+  } catch {
+    return false;
+  }
+}
+
 export function isAdminAuthorized(
   request: Request,
   cookies: AstroCookies,
@@ -29,18 +65,20 @@ export function isAdminAuthorized(
   const secret = getAdminSecret();
   if (!secret) return false;
 
-  // 1. Check Authorization: Bearer <ADMIN_SECRET> (great for iOS Shortcuts)
+  // 1. Check Authorization: Bearer <ADMIN_SECRET> (stateless — safe from CSRF, great for iOS Shortcuts)
   const auth = request.headers.get('authorization') ?? '';
   if (auth.startsWith('Bearer ')) {
     const token = auth.slice(7).trim();
     if (token && safeEqual(token, secret)) return true;
   }
 
-  // 2. Check HttpOnly session cookie (used by /admin web UI)
+  // 2. Check HttpOnly session cookie (used by /admin web UI) + enforce same-origin on mutations
   const cookieVal = cookies.get(ADMIN_COOKIE_NAME)?.value;
   if (cookieVal) {
     const expected = computeAdminCookieToken(secret);
-    if (safeEqual(cookieVal, expected)) return true;
+    if (safeEqual(cookieVal, expected)) {
+      return isSameOriginMutation(request);
+    }
   }
 
   return false;

@@ -6,6 +6,7 @@ import {
   parseBeliText,
   type ParsedBeliSpot,
 } from '../../../lib/beli-parser';
+import { sanitizeHttpUrl } from '../../../lib/security';
 import { getSupabaseAdminClient } from '../../../lib/supabase';
 import type { DbFeedItem } from '../../../lib/types';
 
@@ -102,7 +103,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
           ? Number(spot.rating)
           : null,
       occurred_at: occurredAt,
-      url: spot.url || null,
+      url: sanitizeHttpUrl(spot.url),
       image_url: null,
       notes: spot.notes?.trim() || null,
       metadata: {

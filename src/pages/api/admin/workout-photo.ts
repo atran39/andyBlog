@@ -1,16 +1,12 @@
 import type { APIRoute } from 'astro';
 import { randomBytes } from 'node:crypto';
 import { isAdminAuthorized } from '../../../lib/admin-auth';
+import {
+  detectImageFromBytes,
+  extractFeedMediaStoragePath,
+} from '../../../lib/security';
 import { getSupabaseAdminClient } from '../../../lib/supabase';
 import type { FeedItemMetadata, StravaPhoto } from '../../../lib/types';
-
-const ALLOWED_TYPES = new Map<string, string>([
-  ['image/jpeg', 'jpg'],
-  ['image/png', 'png'],
-  ['image/webp', 'webp'],
-  ['image/gif', 'gif'],
-  ['image/avif', 'avif'],
-]);
 
 const MAX_BYTES = 10 * 1024 * 1024; // 10 MB
 
@@ -76,17 +72,6 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   const uploaded: StravaPhoto[] = [];
 
   for (const file of files.slice(0, 6)) {
-    const ext = ALLOWED_TYPES.get(file.type);
-    if (!ext) {
-      return new Response(
-        JSON.stringify({
-          ok: false,
-          error: `Unsupported image type: ${file.type || 'unknown'}. Use JPG, PNG, WebP, GIF, or AVIF.`,
-        }),
-        { status: 400, headers: { 'Content-Type': 'application/json' } },
-      );
-    }
-
     if (file.size > MAX_BYTES) {
       return new Response(
         JSON.stringify({
@@ -97,14 +82,25 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       );
     }
 
-    const photoId = randomBytes(6).toString('hex');
-    const storagePath = `workouts/${feedItemId}/${Date.now()}-${photoId}.${ext}`;
     const bytes = new Uint8Array(await file.arrayBuffer());
+    const detected = detectImageFromBytes(bytes);
+    if (!detected) {
+      return new Response(
+        JSON.stringify({
+          ok: false,
+          error: `${file.name} is not a valid JPG, PNG, WebP, GIF, or AVIF image.`,
+        }),
+        { status: 400, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+
+    const photoId = randomBytes(6).toString('hex');
+    const storagePath = `workouts/${feedItemId}/${Date.now()}-${photoId}.${detected.ext}`;
 
     const { error: uploadErr } = await supabase.storage
       .from('feed-media')
       .upload(storagePath, bytes, {
-        contentType: file.type,
+        contentType: detected.mime,
         upsert: false,
       });
 
@@ -201,6 +197,7 @@ export const DELETE: APIRoute = async ({ request, cookies }) => {
   }
 
   const meta = row.metadata ?? {};
+  const removed = (meta.photos ?? []).find((p) => p.id === photoId);
   const photos = (meta.photos ?? []).filter((p) => p.id !== photoId);
 
   const { error } = await supabase
@@ -216,6 +213,12 @@ export const DELETE: APIRoute = async ({ request, cookies }) => {
       status: 500,
       headers: { 'Content-Type': 'application/json' },
     });
+  }
+
+  // Clean up orphaned object from Supabase Storage (best-effort)
+  const storagePath = extractFeedMediaStoragePath(removed?.url);
+  if (storagePath) {
+    await supabase.storage.from('feed-media').remove([storagePath]).catch(() => {});
   }
 
   return new Response(JSON.stringify({ ok: true, remaining: photos.length }), {

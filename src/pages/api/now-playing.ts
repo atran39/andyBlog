@@ -14,12 +14,12 @@ export const GET: APIRoute = async () => {
         'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=30',
       },
     });
-  } catch (err) {
+  } catch {
     return new Response(
       JSON.stringify({
         configured: true,
         isPlaying: false,
-        error: err instanceof Error ? err.message : 'Unable to fetch ListenBrainz',
+        error: 'Unable to fetch listening status',
       }),
       {
         status: 200,
