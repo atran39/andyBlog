@@ -5,24 +5,33 @@ interface Props {
   polyline: [number, number][];
   title: string;
   compact?: boolean;
+  theme?: 'default' | 'snow';
 }
 
-const { polyline, title, compact = false } = Astro.props;
+const { polyline, title, compact = false, theme = 'default' } = Astro.props;
+const isSnow = theme === 'snow';
 const svgRoute = pointsToSvgPath(polyline, 320, 148, 16);
 const serialized = JSON.stringify(polyline);
 ---
 
 <div
   class:list={[
-    'workout-map-shell relative isolate z-0 overflow-hidden rounded-xl border border-hairline bg-zinc-900 select-none',
+    'workout-map-shell relative isolate z-0 overflow-hidden rounded-xl border bg-zinc-900 select-none',
+    isSnow ? 'border-sky-200/85' : 'border-hairline',
     compact ? 'h-52 sm:h-56' : 'h-60 sm:h-72',
   ]}
   data-polyline={serialized}
   data-title={title}
+  data-theme={theme}
 >
   <!-- Instant zero-CLS SVG fallback replaced smoothly once Leaflet tiles mount -->
   {svgRoute && (
-    <div class="workout-map-fallback route-grid-bg absolute inset-0 flex items-center justify-center">
+    <div
+      class:list={[
+        'workout-map-fallback absolute inset-0 flex items-center justify-center',
+        isSnow ? 'snow-route-grid-bg' : 'route-grid-bg',
+      ]}
+    >
       <svg
         viewBox="0 0 320 148"
         class="w-full h-full p-2"
@@ -32,7 +41,7 @@ const serialized = JSON.stringify(polyline);
         <path
           d={svgRoute.d}
           fill="none"
-          stroke="#d3381c"
+          stroke={isSnow ? '#0284c7' : '#d3381c'}
           stroke-width="2.75"
           stroke-linecap="round"
           stroke-linejoin="round"
@@ -82,8 +91,15 @@ const serialized = JSON.stringify(polyline);
     </button>
   </div>
 
-  <span class="pointer-events-none absolute bottom-2 left-2.5 z-[400] font-mono text-[10px] text-white/90 bg-zinc-950/65 backdrop-blur-xs px-2 py-0.5 rounded-md border border-white/10">
-    Garmin GPS · privacy-trimmed
+  <span
+    class:list={[
+      'pointer-events-none absolute bottom-2 left-2.5 z-[400] font-mono text-[10px] text-white/90 backdrop-blur-xs px-2 py-0.5 rounded-md border',
+      isSnow
+        ? 'bg-sky-950/70 border-sky-300/25'
+        : 'bg-zinc-950/65 border-white/10',
+    ]}
+  >
+    {isSnow ? '❄ Alpine GPS · privacy-trimmed' : 'Garmin GPS · privacy-trimmed'}
   </span>
 </div>
 
@@ -138,17 +154,19 @@ const serialized = JSON.stringify(polyline);
 
     satelliteLayer.addTo(map);
 
-    // High-contrast route casing + vibrant NACT hi-iro scarlet GPS track
+    const isSnow = shell.dataset.theme === 'snow';
+
+    // High-contrast route casing + vibrant GPS track (glacier ice-blue for snow, NACT scarlet otherwise)
     const casing = L.polyline(points, {
-      color: '#1b1917',
+      color: isSnow ? '#0c4a6e' : '#1b1917',
       weight: 6,
-      opacity: 0.72,
+      opacity: isSnow ? 0.8 : 0.72,
       lineCap: 'round',
       lineJoin: 'round',
     }).addTo(map);
 
     const route = L.polyline(points, {
-      color: '#ef4d2f',
+      color: isSnow ? '#38bdf8' : '#ef4d2f',
       weight: 3.4,
       opacity: 0.98,
       lineCap: 'round',
@@ -192,13 +210,16 @@ const serialized = JSON.stringify(polyline);
         if (mode === 'satellite') {
           if (map.hasLayer(streetsLayer)) map.removeLayer(streetsLayer);
           if (!map.hasLayer(satelliteLayer)) satelliteLayer.addTo(map);
-          casing.setStyle({ color: '#1b1917', opacity: 0.72 });
-          route.setStyle({ color: '#ef4d2f' });
+          casing.setStyle({
+            color: isSnow ? '#0c4a6e' : '#1b1917',
+            opacity: isSnow ? 0.8 : 0.72,
+          });
+          route.setStyle({ color: isSnow ? '#38bdf8' : '#ef4d2f' });
         } else {
           if (map.hasLayer(satelliteLayer)) map.removeLayer(satelliteLayer);
           if (!map.hasLayer(streetsLayer)) streetsLayer.addTo(map);
           casing.setStyle({ color: '#ffffff', opacity: 0.92 });
-          route.setStyle({ color: '#d3381c' });
+          route.setStyle({ color: isSnow ? '#0284c7' : '#d3381c' });
         }
 
         buttons.forEach((b) => {
