@@ -222,30 +222,50 @@
   animation: flap-lock-flash 420ms ease-out;
 }
 
-/* Whisper-quiet atmospheric top-edge wash for outdoor workout cards (keeps body pure white & legible) */
+/* Subtle atmospheric weather-themed surfaces for outdoor workout cards */
 .weather-card-snow {
   background-color: #ffffff;
-  background-image: linear-gradient(180deg, rgba(224, 242, 254, 0.42) 0%, #ffffff 34%);
+  background-image:
+    radial-gradient(circle at 86% 12%, rgba(186, 230, 253, 0.36) 0%, rgba(240, 249, 255, 0) 48%),
+    radial-gradient(rgba(14, 165, 233, 0.13) 1px, transparent 1px),
+    linear-gradient(180deg, rgba(240, 249, 255, 0.92) 0%, rgba(255, 255, 255, 0.98) 42%, #ffffff 100%);
+  background-size: 100% 100%, 22px 22px, 100% 100%;
 }
 
 .weather-card-rain {
   background-color: #ffffff;
-  background-image: linear-gradient(180deg, rgba(226, 232, 240, 0.42) 0%, #ffffff 34%);
+  background-image:
+    radial-gradient(circle at 88% 10%, rgba(148, 163, 184, 0.24) 0%, rgba(241, 245, 249, 0) 50%),
+    repeating-linear-gradient(
+      -72deg,
+      rgba(100, 116, 139, 0.045) 0px,
+      rgba(100, 116, 139, 0.045) 1px,
+      transparent 1px,
+      transparent 18px
+    ),
+    linear-gradient(180deg, rgba(241, 245, 249, 0.9) 0%, rgba(255, 255, 255, 0.98) 42%, #ffffff 100%);
 }
 
 .weather-card-clear {
   background-color: #ffffff;
-  background-image: linear-gradient(180deg, rgba(254, 243, 199, 0.36) 0%, #ffffff 34%);
+  background-image:
+    radial-gradient(circle at 88% 8%, rgba(253, 230, 138, 0.36) 0%, rgba(255, 251, 235, 0) 46%),
+    linear-gradient(180deg, rgba(255, 251, 235, 0.82) 0%, rgba(255, 255, 255, 0.98) 42%, #ffffff 100%);
 }
 
 .weather-card-partly {
   background-color: #ffffff;
-  background-image: linear-gradient(180deg, rgba(240, 249, 255, 0.36) 0%, #ffffff 32%);
+  background-image:
+    radial-gradient(circle at 90% 10%, rgba(253, 230, 138, 0.24) 0%, rgba(255, 251, 235, 0) 38%),
+    radial-gradient(circle at 72% 16%, rgba(186, 230, 253, 0.22) 0%, rgba(240, 249, 255, 0) 44%),
+    linear-gradient(180deg, rgba(248, 250, 252, 0.72) 0%, rgba(255, 255, 255, 0.98) 40%, #ffffff 100%);
 }
 
 .weather-card-overcast {
   background-color: #ffffff;
-  background-image: linear-gradient(180deg, rgba(231, 229, 228, 0.38) 0%, #ffffff 34%);
+  background-image:
+    radial-gradient(ellipse at 82% 8%, rgba(214, 211, 209, 0.3) 0%, rgba(245, 245, 244, 0) 52%),
+    linear-gradient(180deg, rgba(245, 245, 244, 0.88) 0%, rgba(255, 255, 255, 0.98) 42%, #ffffff 100%);
 }
 
 .weather-grid-snow {
