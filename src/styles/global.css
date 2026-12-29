@@ -291,3 +291,53 @@
   background-image: radial-gradient(#d6d3d1 1px, transparent 1px);
   background-size: 14px 14px;
 }
+
+/* Springy Hoptimist Bumble bounce animation on hover/tap */
+.hoptimist-head {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.hoptimist-spring {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+@keyframes hoptimist-head-boing {
+  0%   { transform: translateY(0) rotate(0deg); }
+  16%  { transform: translateY(3.4px) rotate(-3.5deg); }
+  36%  { transform: translateY(-4.2px) rotate(3.2deg); }
+  54%  { transform: translateY(2px) rotate(-2deg); }
+  72%  { transform: translateY(-1.8px) rotate(1.2deg); }
+  86%  { transform: translateY(0.7px) rotate(-0.5deg); }
+  100% { transform: translateY(0) rotate(0deg); }
+}
+
+@keyframes hoptimist-spring-boing {
+  0%   { transform: scaleY(1); }
+  16%  { transform: scaleY(0.76); }
+  36%  { transform: scaleY(1.22); }
+  54%  { transform: scaleY(0.88); }
+  72%  { transform: scaleY(1.09); }
+  86%  { transform: scaleY(0.96); }
+  100% { transform: scaleY(1); }
+}
+
+.group:hover .hoptimist-head,
+.hoptimist-bouncing .hoptimist-head {
+  animation: hoptimist-head-boing 760ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.group:hover .hoptimist-spring,
+.hoptimist-bouncing .hoptimist-spring {
+  animation: hoptimist-spring-boing 760ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .group:hover .hoptimist-head,
+  .hoptimist-bouncing .hoptimist-head,
+  .group:hover .hoptimist-spring,
+  .hoptimist-bouncing .hoptimist-spring {
+    animation: none;
+  }
+}

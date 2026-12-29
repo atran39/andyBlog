@@ -1,0 +1,84 @@
+---
+interface Props {
+  class?: string;
+}
+
+const { class: className = 'h-10 w-10' } = Astro.props;
+---
+
+<svg
+  viewBox="0 0 64 64"
+  fill="none"
+  aria-hidden="true"
+  class:list={['hoptimist-mark shrink-0 select-none overflow-visible', className]}
+>
+  <defs>
+    <linearGradient id="hdr-bumble-dome" x1="18" y1="7" x2="48" y2="39" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFE85A" />
+      <stop offset="50%" stop-color="#F7C918" />
+      <stop offset="100%" stop-color="#E3AE07" />
+    </linearGradient>
+    <linearGradient id="hdr-bumble-nose" x1="29" y1="29" x2="35" y2="36" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFF08A" />
+      <stop offset="55%" stop-color="#F7C414" />
+      <stop offset="100%" stop-color="#D49B05" />
+    </linearGradient>
+    <linearGradient id="hdr-bumble-base" x1="20" y1="45" x2="44" y2="59" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FDE047" />
+      <stop offset="52%" stop-color="#F5C211" />
+      <stop offset="100%" stop-color="#DDA606" />
+    </linearGradient>
+  </defs>
+
+  <!-- Soft ground shadow (stays planted) -->
+  <ellipse cx="32" cy="59" rx="14.5" ry="2.2" fill="#2B2825" opacity="0.12" />
+
+  <!-- Planted rounded yellow Bumble feet / base -->
+  <g class="hoptimist-base">
+    <path
+      d="M17.5 55.2C17.5 50 23.2 46.5 32 46.5C40.8 46.5 46.5 50 46.5 55.2C46.5 56.9 45.2 58 43.2 58H35.5C34.3 58 33.7 56.9 32 56.9C30.3 56.9 29.7 58 28.5 58H20.8C18.8 58 17.5 56.9 17.5 55.2Z"
+      fill="url(#hdr-bumble-base)"
+    />
+    <path
+      d="M23 50.2C25.6 48.9 28.8 48.4 32 48.4C35.2 48.4 38.4 48.9 41 50.2"
+      stroke="#FFF9CC"
+      stroke-opacity="0.7"
+      stroke-width="1.4"
+      stroke-linecap="round"
+    />
+  </g>
+
+  <!-- Coiled spring neck (compresses & stretches on bounce) -->
+  <g class="hoptimist-spring">
+    <g stroke="#3F3B37" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M24.5 36.8L39.5 39" />
+      <path d="M39.5 39L24.5 41.8" />
+      <path d="M24.5 41.8L39.5 44.5" />
+      <path d="M39.5 44.5L26.5 47.2" />
+    </g>
+    <g stroke="#C8C3BC" stroke-opacity="0.55" stroke-width="0.8" stroke-linecap="round">
+      <path d="M26 37.1L38 38.8" />
+      <path d="M26 42.1L38 44.3" />
+    </g>
+  </g>
+
+  <!-- Bouncy Bumble dome head, eyes, and nose -->
+  <g class="hoptimist-head">
+    <path
+      d="M8.5 33.2C8.5 18.8 19 8 32 8C45 8 55.5 18.8 55.5 33.2C55.5 36.1 53.2 37.6 49.5 37.6H14.5C10.8 37.6 8.5 36.1 8.5 33.2Z"
+      fill="url(#hdr-bumble-dome)"
+    />
+    <path
+      d="M16 23.2C18.2 15.8 24.1 11.7 31 11.5"
+      stroke="#FFFBE0"
+      stroke-opacity="0.78"
+      stroke-width="2.6"
+      stroke-linecap="round"
+    />
+    <circle cx="24" cy="27.8" r="2.55" fill="#2B2825" />
+    <circle cx="40" cy="27.8" r="2.55" fill="#2B2825" />
+    <circle cx="32" cy="33.4" r="3.45" fill="#C28904" opacity="0.28" />
+    <circle cx="32" cy="32.4" r="3.35" fill="url(#hdr-bumble-nose)" />
+    <circle cx="31" cy="31.3" r="0.95" fill="#FFFDE8" opacity="0.85" />
+  </g>
+</svg>

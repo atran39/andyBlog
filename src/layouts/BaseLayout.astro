@@ -1,5 +1,6 @@
 ---
 import '../styles/global.css';
+import HoptimistIcon from '../components/HoptimistIcon.astro';
 
 interface Props {
   title?: string;
@@ -22,6 +23,9 @@ const pageTitle = title ? `${title} · ${siteTitle}` : siteTitle;
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>{pageTitle}</title>
     <meta name="description" content={description} />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <meta name="theme-color" content="#f7f6f3" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -33,10 +37,17 @@ const pageTitle = title ? `${title} · ${siteTitle}` : siteTitle;
     <div class="mx-auto max-w-3xl px-4 sm:px-6">
       <header class="pt-10 pb-6 border-b border-hairline">
         <div class="flex items-start gap-3">
-          <span
-            aria-hidden="true"
-            class="mt-0.5 h-9 w-1 bg-accent shrink-0"
-          ></span>
+          <a
+            href="/"
+            aria-label={siteTitle}
+            class="group inline-flex items-start gap-3"
+          >
+            <span
+              aria-hidden="true"
+              class="mt-0.5 h-10 w-1 bg-accent shrink-0"
+            ></span>
+            <HoptimistIcon class="h-10 w-10 -ml-1 mt-0.5" />
+          </a>
           <div>
             <a
               href="/"
