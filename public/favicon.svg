@@ -1,87 +1,86 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <defs>
-    <linearGradient id="bumble-dome" x1="18" y1="10" x2="48" y2="36" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#FFE85A" />
-      <stop offset="50%" stop-color="#F7C918" />
-      <stop offset="100%" stop-color="#E3AE07" />
+    <linearGradient id="bumble-dome" x1="16" y1="9" x2="49" y2="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFE95C" />
+      <stop offset="48%" stop-color="#F7C918" />
+      <stop offset="100%" stop-color="#DFA906" />
     </linearGradient>
-    <linearGradient id="bumble-nose" x1="29" y1="27" x2="35" y2="34" gradientUnits="userSpaceOnUse">
+    <linearGradient id="bumble-nose" x1="29" y1="33" x2="35" y2="40" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#FFF08A" />
       <stop offset="55%" stop-color="#F7C414" />
       <stop offset="100%" stop-color="#D49B05" />
     </linearGradient>
-    <linearGradient id="bumble-body" x1="22" y1="42" x2="42" y2="57" gradientUnits="userSpaceOnUse">
+    <linearGradient id="bumble-body" x1="23" y1="49" x2="41" y2="61" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#FDE047" />
       <stop offset="52%" stop-color="#F5C211" />
-      <stop offset="100%" stop-color="#D8A005" />
+      <stop offset="100%" stop-color="#D69E05" />
     </linearGradient>
   </defs>
 
   <!-- Soft ground shadows under each foot -->
-  <ellipse cx="22.5" cy="59.5" rx="6.5" ry="1.8" fill="#2B2825" opacity="0.13" />
-  <ellipse cx="41.5" cy="59.5" rx="6.5" ry="1.8" fill="#2B2825" opacity="0.13" />
+  <ellipse cx="23.5" cy="60.8" rx="5.6" ry="1.45" fill="#2B2825" opacity="0.13" />
+  <ellipse cx="40.5" cy="60.8" rx="5.6" ry="1.45" fill="#2B2825" opacity="0.13" />
 
-  <!-- Two distinct cute yellow legs + rounded shoes -->
+  <!-- Short cute yellow legs + rounded little feet -->
   <g fill="url(#bumble-body)">
     <!-- Left leg & foot -->
-    <path d="M23.5 49.5V54.2C23.5 55.2 22.8 55.6 21.3 55.8C18.8 56.1 17 57.1 17 58.3C17 59.1 17.8 59.6 19.2 59.6H26.4C27.6 59.6 28.4 59 28.4 58V49.5H23.5Z" />
+    <path d="M24.2 53.6V56.4C24.2 57.2 23.6 57.5 22.2 57.7C20.1 57.9 18.6 58.7 18.6 59.7C18.6 60.4 19.3 60.8 20.6 60.8H26.9C28 60.8 28.7 60.2 28.7 59.3V53.6H24.2Z" />
     <!-- Right leg & foot -->
-    <path d="M40.5 49.5V54.2C40.5 55.2 41.2 55.6 42.7 55.8C45.2 56.1 47 57.1 47 58.3C47 59.1 46.2 59.6 44.8 59.6H37.6C36.4 59.6 35.6 59 35.6 58V49.5H40.5Z" />
+    <path d="M39.8 53.6V56.4C39.8 57.2 40.4 57.5 41.8 57.7C43.9 57.9 45.4 58.7 45.4 59.7C45.4 60.4 44.7 60.8 43.4 60.8H37.1C36 60.8 35.3 60.2 35.3 59.3V53.6H39.8Z" />
   </g>
-  <!-- Subtle highlights on feet -->
-  <path d="M19.5 57.2H25.2" stroke="#FFF9CC" stroke-opacity="0.65" stroke-width="1.1" stroke-linecap="round" />
-  <path d="M38.8 57.2H44.5" stroke="#FFF9CC" stroke-opacity="0.65" stroke-width="1.1" stroke-linecap="round" />
+  <path d="M20.8 58.9H25.8" stroke="#FFF9CC" stroke-opacity="0.6" stroke-width="1" stroke-linecap="round" />
+  <path d="M38.2 58.9H43.2" stroke="#FFF9CC" stroke-opacity="0.6" stroke-width="1" stroke-linecap="round" />
 
-  <!-- Small rounded yellow Bumble lower body / belly -->
+  <!-- Compact rounded lower body under the spring -->
   <path
-    d="M21 44.8C21 42.8 25.5 41.8 32 41.8C38.5 41.8 43 42.8 43 44.8C43 49.6 38.4 52.8 32 52.8C25.6 52.8 21 49.6 21 44.8Z"
+    d="M22.5 51.2C22.5 49.5 26.4 48.7 32 48.7C37.6 48.7 41.5 49.5 41.5 51.2C41.5 54.4 37.5 56.4 32 56.4C26.5 56.4 22.5 54.4 22.5 51.2Z"
     fill="url(#bumble-body)"
   />
   <path
-    d="M24.5 45.2C26.5 44.1 29.1 43.7 32 43.7C34.9 43.7 37.5 44.1 39.5 45.2"
+    d="M25.6 51.3C27.4 50.5 29.6 50.2 32 50.2C34.4 50.2 36.6 50.5 38.4 51.3"
     stroke="#FFF9CC"
-    stroke-opacity="0.65"
-    stroke-width="1.3"
+    stroke-opacity="0.6"
+    stroke-width="1.15"
     stroke-linecap="round"
   />
 
-  <!-- Coiled Hoptimist spring neck -->
-  <g stroke="#3F3B37" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M25.5 34.4L38.5 36.4" />
-    <path d="M38.5 36.4L25.5 38.9" />
-    <path d="M25.5 38.9L38.5 41.1" />
-    <path d="M38.5 41.1L27.5 43" />
+  <!-- Compact coiled Hoptimist steel spring -->
+  <g stroke="#3F3B37" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M26.5 43.2L37.5 44.9" />
+    <path d="M37.5 44.9L26.5 47.0" />
+    <path d="M26.5 47.0L37.5 48.7" />
+    <path d="M37.5 48.7L28.5 50.1" />
   </g>
-  <g stroke="#C8C3BC" stroke-opacity="0.5" stroke-width="0.75" stroke-linecap="round">
-    <path d="M26.8 34.7L37.2 36.2" />
-    <path d="M26.8 39.2L37.2 40.9" />
+  <g stroke="#C8C3BC" stroke-opacity="0.48" stroke-width="0.7" stroke-linecap="round">
+    <path d="M27.7 43.5L36.3 44.8" />
+    <path d="M27.7 47.2L36.3 48.5" />
   </g>
 
-  <!-- Signature Bumble top antenna -->
-  <rect x="30.3" y="3.2" width="3.4" height="8.5" rx="1.7" fill="url(#bumble-dome)" />
-  <circle cx="32" cy="4.4" r="1.15" fill="#FFF7B8" opacity="0.8" />
+  <!-- Signature slender Bumble top antenna -->
+  <rect x="30.6" y="2.6" width="2.8" height="7.6" rx="1.4" fill="url(#bumble-dome)" />
+  <circle cx="32" cy="3.7" r="0.95" fill="#FFF8BE" opacity="0.82" />
 
-  <!-- Hemispherical glossy yellow Bumble head -->
+  <!-- Large iconic spherical yellow Bumble head -->
   <path
-    d="M9.5 31.4C9.5 18.6 19.6 9.8 32 9.8C44.4 9.8 54.5 18.6 54.5 31.4C54.5 34 52.3 35.4 48.8 35.4H15.2C11.7 35.4 9.5 34 9.5 31.4Z"
+    d="M15.4 41.5A20.5 20.5 0 1 1 48.6 41.5Q47.4 43.5 44.8 43.5H19.2Q16.6 43.5 15.4 41.5Z"
     fill="url(#bumble-dome)"
   />
 
-  <!-- Glossy dome specular arc -->
+  <!-- Glossy dome specular arc across the big forehead -->
   <path
-    d="M16.8 23.2C18.8 16.5 24.1 13.1 29.8 12.8"
+    d="M16.9 25.5C18.3 17.6 23.6 13.0 29.8 12.2"
     stroke="#FFFBE0"
     stroke-opacity="0.78"
-    stroke-width="2.4"
+    stroke-width="2.5"
     stroke-linecap="round"
   />
 
-  <!-- Minimalist Scandinavian Bumble round dark eyes -->
-  <circle cx="24.2" cy="26.4" r="2.45" fill="#2B2825" />
-  <circle cx="39.8" cy="26.4" r="2.45" fill="#2B2825" />
+  <!-- Minimalist Scandinavian Bumble eyes set low on the spherical head -->
+  <circle cx="24.8" cy="32.4" r="2.35" fill="#2B2825" />
+  <circle cx="39.2" cy="32.4" r="2.35" fill="#2B2825" />
 
   <!-- Signature protruding round yellow button nose -->
-  <circle cx="32" cy="31.5" r="3.25" fill="#C28904" opacity="0.28" />
-  <circle cx="32" cy="30.6" r="3.15" fill="url(#bumble-nose)" />
-  <circle cx="31.1" cy="29.6" r="0.9" fill="#FFFDE8" opacity="0.85" />
+  <circle cx="32" cy="37.4" r="3.1" fill="#C28904" opacity="0.28" />
+  <circle cx="32" cy="36.5" r="3.0" fill="url(#bumble-nose)" />
+  <circle cx="31.1" cy="35.5" r="0.85" fill="#FFFDE8" opacity="0.85" />
 </svg>
