@@ -37,16 +37,19 @@ const pageTitle = title ? `${title} · ${siteTitle}` : siteTitle;
     <div class="mx-auto max-w-3xl px-4 sm:px-6">
       <header class="pt-10 pb-6 border-b border-hairline">
         <div class="flex items-start gap-3">
+          <span
+            aria-hidden="true"
+            class="mt-0.5 h-10 w-1 bg-accent shrink-0"
+          ></span>
           <a
-            href="/"
-            aria-label={siteTitle}
-            class="group inline-flex items-start gap-3"
+            href="https://hoptimist.design/us/about-hoptimist/"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="About Hoptimist"
+            aria-label="About Hoptimist"
+            class="group inline-flex items-center -ml-1 mt-0.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
           >
-            <span
-              aria-hidden="true"
-              class="mt-0.5 h-10 w-1 bg-accent shrink-0"
-            ></span>
-            <HoptimistIcon class="h-10 w-10 -ml-1 mt-0.5" />
+            <HoptimistIcon class="h-10 w-10" />
           </a>
           <div>
             <a
