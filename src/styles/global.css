@@ -222,6 +222,43 @@
   animation: flap-lock-flash 420ms ease-out;
 }
 
+/* Shinkansen bullet train overlay sweeping across the random date panel while loading */
+.shinkansen-overlay {
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+
+.shinkansen-running .shinkansen-overlay {
+  opacity: 1;
+}
+
+.shinkansen-train {
+  transform: translateX(-115%);
+  will-change: transform;
+}
+
+@keyframes shinkansen-pass {
+  0% {
+    transform: translateX(-115%);
+  }
+  100% {
+    transform: translateX(132%);
+  }
+}
+
+.shinkansen-train-go {
+  animation: shinkansen-pass 760ms cubic-bezier(0.35, 0.04, 0.22, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shinkansen-running .shinkansen-overlay {
+    opacity: 0;
+  }
+  .shinkansen-train-go {
+    animation: none;
+  }
+}
+
 /* Subtle atmospheric weather-themed surfaces for outdoor workout cards */
 .weather-card-snow {
   background-color: #ffffff;

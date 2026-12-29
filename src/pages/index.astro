@@ -201,10 +201,94 @@ const isInitiallyPast = Boolean(jump.label || feed.hasNewer);
           <span class="font-mono text-[10px] uppercase tracking-[0.08em] text-muted group-hover:text-accent transition-colors">
             Random
           </span>
-          <span class="inline-flex items-center gap-1 font-mono text-[11px] font-medium tracking-wider tabular-nums">
+          <span
+            id="flap-panel"
+            class="relative inline-flex items-center gap-1 font-mono text-[11px] font-medium tracking-wider tabular-nums overflow-hidden rounded-[0.4rem]"
+          >
             <span id="flap-year" class="flap-tile min-w-[2.85rem] px-1.5 py-0.5">{initialFlapYear}</span>
             <span id="flap-month" class="flap-tile min-w-[2.3rem] px-1.5 py-0.5">{initialFlapMonth}</span>
             <span id="flap-day" class="flap-tile min-w-[1.75rem] px-1.5 py-0.5">{initialFlapDay}</span>
+
+            <!-- Shinkansen bullet train overlay while loading a random day -->
+            <span
+              aria-hidden="true"
+              class="shinkansen-overlay pointer-events-none absolute inset-0 z-10 flex items-center overflow-hidden rounded-[0.4rem] bg-paper/55 backdrop-blur-[0.75px]"
+            >
+              <!-- Minimalist steel rail along bottom edge -->
+              <span class="absolute inset-x-0 bottom-[2px] h-[1.5px] bg-ink/20"></span>
+              <span class="absolute inset-x-0 bottom-[1px] h-px bg-accent/35"></span>
+
+              <svg
+                id="shinkansen-train"
+                viewBox="0 0 120 20"
+                fill="none"
+                class="shinkansen-train h-[17px] w-[112px] shrink-0 drop-shadow-[0_1px_1.5px_rgba(43,40,37,0.22)]"
+              >
+                <!-- Aerodynamic speed slipstream behind train -->
+                <line x1="1" y1="6.5" x2="17" y2="6.5" stroke="#d3381c" stroke-opacity="0.55" stroke-width="1" stroke-linecap="round" />
+                <line x1="5" y1="10.5" x2="21" y2="10.5" stroke="#2b2825" stroke-opacity="0.32" stroke-width="0.9" stroke-linecap="round" />
+                <line x1="2" y1="14.2" x2="14" y2="14.2" stroke="#d3381c" stroke-opacity="0.35" stroke-width="0.8" stroke-linecap="round" />
+
+                <!-- Rear passenger car -->
+                <rect x="20" y="4.5" width="35" height="11.5" rx="1.5" fill="#ffffff" stroke="#2b2825" stroke-width="0.9" />
+                <!-- Car coupler gap -->
+                <rect x="55" y="6.2" width="2.2" height="8.8" fill="#3f3b37" />
+                <!-- Lead Shinkansen aerodynamic nose car -->
+                <path
+                  d="M57 4.5H93.5C99.5 4.5 104.5 6.8 110.2 10.2C113.5 12.1 116.5 13.4 118 14.3C118.6 14.7 118.4 16 117.2 16H57V4.5Z"
+                  fill="#ffffff"
+                  stroke="#2b2825"
+                  stroke-width="0.9"
+                  stroke-linejoin="round"
+                />
+
+                <!-- Roof pantograph detail -->
+                <path d="M40 4.5L43 2.3H47.5L45.5 4.5" stroke="#5e5851" stroke-width="0.85" stroke-linecap="round" stroke-linejoin="round" />
+
+                <!-- Signature NACT hi-iro scarlet racing stripe -->
+                <path
+                  d="M20.5 11.4H54.5M57.5 11.4H102.5C106.5 11.4 110.5 12.4 115.8 14.3"
+                  stroke="#d3381c"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                />
+                <path
+                  d="M20.5 13.4H54.5M57.5 13.4H105.5"
+                  stroke="#d3381c"
+                  stroke-opacity="0.45"
+                  stroke-width="0.65"
+                />
+
+                <!-- Tinted passenger windows (rear car) -->
+                <rect x="23.5" y="6.6" width="5.2" height="3.1" rx="0.7" fill="#2b2825" />
+                <rect x="30.6" y="6.6" width="5.2" height="3.1" rx="0.7" fill="#2b2825" />
+                <rect x="37.7" y="6.6" width="5.2" height="3.1" rx="0.7" fill="#2b2825" />
+                <rect x="44.8" y="6.6" width="5.2" height="3.1" rx="0.7" fill="#2b2825" />
+
+                <!-- Tinted passenger windows (lead car) -->
+                <rect x="60.5" y="6.6" width="5.2" height="3.1" rx="0.7" fill="#2b2825" />
+                <rect x="67.6" y="6.6" width="5.2" height="3.1" rx="0.7" fill="#2b2825" />
+                <rect x="74.7" y="6.6" width="5.2" height="3.1" rx="0.7" fill="#2b2825" />
+                <rect x="81.8" y="6.6" width="5.2" height="3.1" rx="0.7" fill="#2b2825" />
+
+                <!-- Streamlined angled cockpit windshield -->
+                <path
+                  d="M92.5 6.4H96.8C100.2 6.4 103.5 7.7 106.2 9.4H94.2C93.1 9.4 92.5 8.8 92.5 7.8V6.4Z"
+                  fill="#2b2825"
+                />
+                <!-- Subtle windshield glint -->
+                <path d="M95 7.3H98.4" stroke="#ffffff" stroke-opacity="0.5" stroke-width="0.6" stroke-linecap="round" />
+
+                <!-- Warm headlight glint at nose tip -->
+                <ellipse cx="115.6" cy="14.5" rx="1.2" ry="0.7" fill="#fde047" />
+
+                <!-- Undercarriage bogie shadow -->
+                <rect x="24" y="16" width="9" height="1.5" rx="0.7" fill="#2b2825" opacity="0.75" />
+                <rect x="42" y="16" width="9" height="1.5" rx="0.7" fill="#2b2825" opacity="0.75" />
+                <rect x="62" y="16" width="9" height="1.5" rx="0.7" fill="#2b2825" opacity="0.75" />
+                <rect x="86" y="16" width="9" height="1.5" rx="0.7" fill="#2b2825" opacity="0.75" />
+              </svg>
+            </span>
           </span>
           <span
             id="flap-spin-icon"
@@ -364,6 +448,8 @@ const isInitiallyPast = Boolean(jump.label || feed.hasNewer);
   const jumpBannerLabel = document.getElementById('jump-banner-label');
   const upwardLoadingHint = document.getElementById('upward-loading-hint');
   const luckyBtn = document.getElementById('lucky-day-btn') as HTMLButtonElement | null;
+  const flapPanel = document.getElementById('flap-panel');
+  const shinkansenTrain = document.getElementById('shinkansen-train');
   const flapYear = document.getElementById('flap-year');
   const flapMonth = document.getElementById('flap-month');
   const flapDay = document.getElementById('flap-day');
@@ -415,65 +501,6 @@ const isInitiallyPast = Boolean(jump.label || feed.hasNewer);
     tickTile(flapYear, y, true);
     tickTile(flapMonth, m, true);
     tickTile(flapDay, d, true);
-  }
-
-  async function spinSplitFlapTo(
-    targetPromise: Promise<{ token: string; label?: string } | null>,
-  ): Promise<{ token: string; label?: string } | null> {
-    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    flapSpinIcon?.classList.add('animate-spin', 'text-accent');
-
-    if (reducedMotion) {
-      const result = await targetPromise;
-      if (result?.token) setSplitFlapDate(result.token);
-      flapSpinIcon?.classList.remove('animate-spin', 'text-accent');
-      return result;
-    }
-
-    let lockYear = false;
-    let lockMonth = false;
-    let lockDay = false;
-    const startedAt = performance.now();
-
-    const intervalId = window.setInterval(() => {
-      if (!lockYear) {
-        tickTile(flapYear, FLAP_YEARS[Math.floor(Math.random() * FLAP_YEARS.length)]);
-      }
-      if (!lockMonth) {
-        tickTile(flapMonth, FLAP_MONTHS[Math.floor(Math.random() * 12)]);
-      }
-      if (!lockDay) {
-        const randDay = String(1 + Math.floor(Math.random() * 28)).padStart(2, '0');
-        tickTile(flapDay, randDay);
-      }
-    }, 60);
-
-    const result = await targetPromise;
-    const elapsed = performance.now() - startedAt;
-    if (elapsed < 300) {
-      await new Promise((r) => setTimeout(r, 300 - elapsed));
-    }
-
-    if (result?.token) {
-      const target = parseTokenToFlap(result.token);
-      lockYear = true;
-      tickTile(flapYear, target.y, true);
-      await new Promise((r) => setTimeout(r, 155));
-
-      lockMonth = true;
-      tickTile(flapMonth, target.m, true);
-      await new Promise((r) => setTimeout(r, 155));
-
-      lockDay = true;
-      tickTile(flapDay, target.d, true);
-      await new Promise((r) => setTimeout(r, 120));
-    } else {
-      setSplitFlapDate(null);
-    }
-
-    window.clearInterval(intervalId);
-    flapSpinIcon?.classList.remove('animate-spin', 'text-accent');
-    return result;
   }
 
   function setTimelinePastMode(inPast: boolean, label?: string) {
@@ -678,12 +705,84 @@ const isInitiallyPast = Boolean(jump.label || feed.hasNewer);
     jumpToDate(detail?.token ?? null, detail?.label ?? null);
   });
 
-  // Light NACT Split-Flap Random Date Picker — flips Year -> Month -> Day and jumps in place
+  // Shinkansen bullet train loop controller: sweeps cleanly left -> right across
+  // the date panel while loading, finishing its final pass off the right edge.
+  function startBulletTrainPass(): { stopAfterPass: () => Promise<void> } {
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reducedMotion || !flapPanel || !shinkansenTrain) {
+      return { stopAfterPass: async () => {} };
+    }
+
+    let keepRunning = true;
+    let finished = false;
+    let fallbackTimer: number | null = null;
+    let resolveDone: (() => void) | null = null;
+    const donePromise = new Promise<void>((resolve) => {
+      resolveDone = resolve;
+    });
+
+    flapPanel.classList.add('shinkansen-running');
+
+    const triggerPass = () => {
+      shinkansenTrain.classList.remove('shinkansen-train-go');
+      void shinkansenTrain.getBoundingClientRect();
+      shinkansenTrain.classList.add('shinkansen-train-go');
+    };
+
+    const finishCleanly = () => {
+      if (finished) return;
+      finished = true;
+      if (fallbackTimer !== null) {
+        window.clearTimeout(fallbackTimer);
+        fallbackTimer = null;
+      }
+      shinkansenTrain.removeEventListener('animationend', onPassEnd);
+      shinkansenTrain.classList.remove('shinkansen-train-go');
+      flapPanel.classList.remove('shinkansen-running');
+      resolveDone?.();
+    };
+
+    const onPassEnd = () => {
+      if (keepRunning) {
+        triggerPass();
+      } else {
+        finishCleanly();
+      }
+    };
+
+    shinkansenTrain.addEventListener('animationend', onPassEnd);
+    triggerPass();
+
+    return {
+      stopAfterPass: () => {
+        keepRunning = false;
+        // Safety fallback in case tab was backgrounded and animationend was throttled
+        fallbackTimer = window.setTimeout(finishCleanly, 950);
+        return donePromise;
+      },
+    };
+  }
+
+  // Light NACT Split-Flap Random Date Picker — runs Shinkansen bullet train over
+  // the date panel while fetching the random day and its feed entries in place
   let isRollingLucky = false;
   async function jumpToRandomDay() {
     if (!feedList || isRollingLucky) return;
     isRollingLucky = true;
     if (luckyBtn) luckyBtn.disabled = true;
+
+    const train = startBulletTrainPass();
+    flapSpinIcon?.classList.add('animate-spin', 'text-accent');
+
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    let scrambleTimer: number | null = null;
+    if (!reducedMotion) {
+      scrambleTimer = window.setInterval(() => {
+        tickTile(flapYear, FLAP_YEARS[Math.floor(Math.random() * FLAP_YEARS.length)]);
+        tickTile(flapMonth, FLAP_MONTHS[Math.floor(Math.random() * 12)]);
+        tickTile(flapDay, String(1 + Math.floor(Math.random() * 28)).padStart(2, '0'));
+      }, 65);
+    }
 
     try {
       const category = feedList.dataset.category || 'all';
@@ -697,19 +796,37 @@ const isInitiallyPast = Boolean(jump.label || feed.hasNewer);
         params.set('exclude', currentAt);
       }
 
-      const fetchPromise = fetch(`/api/random-day?${params.toString()}`)
+      const data = await fetch(`/api/random-day?${params.toString()}`)
         .then((r) => (r.ok ? r.json() : null))
         .then((d: { ok?: boolean; token?: string; label?: string } | null) =>
           d?.ok && d?.token ? { token: d.token, label: d.label } : null,
         )
         .catch(() => null);
 
-      const data = await spinSplitFlapTo(fetchPromise);
+      if (scrambleTimer !== null) {
+        window.clearInterval(scrambleTimer);
+        scrambleTimer = null;
+      }
 
       if (data?.token) {
+        // Pre-populate the target date tiles behind the passing train while feed loads
+        const target = parseTokenToFlap(data.token);
+        if (flapYear) flapYear.textContent = target.y;
+        if (flapMonth) flapMonth.textContent = target.m;
+        if (flapDay) flapDay.textContent = target.d;
+
         await jumpToDate(data.token, data.label ?? data.token);
+        await train.stopAfterPass();
+        setSplitFlapDate(data.token);
+      } else {
+        await train.stopAfterPass();
+        setSplitFlapDate(null);
       }
     } finally {
+      if (scrambleTimer !== null) {
+        window.clearInterval(scrambleTimer);
+      }
+      flapSpinIcon?.classList.remove('animate-spin', 'text-accent');
       isRollingLucky = false;
       if (luckyBtn) luckyBtn.disabled = false;
     }
