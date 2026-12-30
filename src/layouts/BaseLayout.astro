@@ -10,7 +10,7 @@ interface Props {
 const siteTitle =
   import.meta.env.PUBLIC_SITE_TITLE || "Andy's Feed";
 const siteTagline =
-  import.meta.env.PUBLIC_SITE_TAGLINE || 'My vibecoded home feed';
+  import.meta.env.PUBLIC_SITE_TAGLINE || 'Welcome to the party';
 
 const { title, description = siteTagline } = Astro.props;
 const pageTitle = title ? `${title} · ${siteTitle}` : siteTitle;
